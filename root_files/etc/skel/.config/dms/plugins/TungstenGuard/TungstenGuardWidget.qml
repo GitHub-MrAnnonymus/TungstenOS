@@ -162,9 +162,8 @@ PluginComponent {
         return out;
     }
     readonly property bool flatpakPermWarn: flatpakPermGains.some(g => !isDismissed(g.key))
-    // Shown: warnings not dismissed, and dismissed ones for a week (to undo).
-    readonly property var flatpakPermShown: flatpakPermGains.filter(
-        g => !isDismissed(g.key) || Date.now() / 1000 - g.time < 7 * 86400)
+    // Shown until dismissed; a dismissed one is gone for good.
+    readonly property var flatpakPermShown: flatpakPermGains.filter(g => !isDismissed(g.key))
 
     function namesText(names, max) {
         if (names.length <= max)
