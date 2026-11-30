@@ -1108,6 +1108,17 @@ allow tungsten_flatpak_t { user_tmp_t user_tmpfs_t user_home_t }:fifo_file { cre
 allow tungsten_flatpak_t user_t:unix_stream_socket { connectto getattr read write };
 allow tungsten_flatpak_t user_t:fd use;
 allow tungsten_flatpak_t user_tmpfs_t:file { getattr map read write };
+# Apps allowed the host /var/tmp (Bazaar: filesystems=/var/tmp) get the label the
+# session flatpak command gives what it creates there: libflatpak refreshes the system
+# installation through a cache in /var/tmp/flatpak-cache-*, which the system helper reads.
+gen_require(`
+	type tmp_t, user_gkeyringd_t;
+')
+allow tungsten_flatpak_t tmp_t:dir { add_name getattr search write };
+type_transition tungsten_flatpak_t tmp_t:{ dir file } user_tmp_t;
+# The secret portal hands the app pipe to gnome-keyring, which writes the secret into it.
+allow user_gkeyringd_t tungsten_flatpak_t:fd use;
+allow user_gkeyringd_t tungsten_flatpak_t:fifo_file { getattr write };
 allow user_t tungsten_flatpak_t:fd use;
 allow user_t tungsten_flatpak_t:unix_stream_socket { getattr read write };
 allow user_t tungsten_flatpak_t:fifo_file { getattr ioctl read write };
