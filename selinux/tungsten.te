@@ -1119,6 +1119,23 @@ type_transition tungsten_flatpak_t tmp_t:{ dir file } user_tmp_t;
 # The secret portal hands the app pipe to gnome-keyring, which writes the secret into it.
 allow user_gkeyringd_t tungsten_flatpak_t:fd use;
 allow user_gkeyringd_t tungsten_flatpak_t:fifo_file { getattr write };
+# Updating the system installation from an app store (Bazaar): flatpak-system-helper
+# (init_t) hands the client a socket over D-Bus during the transaction. Refused, Bazaar
+# crashed on Update; the session flatpak command gets this from the refpolicy user template.
+allow tungsten_flatpak_t init_t:fd use;
+allow tungsten_flatpak_t init_t:unix_stream_socket { getattr read write };
+# Bazaar copies app icons from the system installation and tries to keep their label;
+# the copy keeps the label of its directory, which is right, so the refusal is not logged.
+dontaudit tungsten_flatpak_t flatpak_content_t:file relabelto;
+# Output of a Flatpak app redirected into a file of the home (flatpak run ... > ~/log):
+# bwrap passes the inherited descriptor on. Only writing to what is already open.
+gen_require(`
+	attribute user_home_content_type;
+	type user_systemd_t, usr_t;
+')
+allow user_bubblewrap_t user_home_content_type:file { append getattr ioctl write };
+# The user manager looks at desktop files in /usr/share/applications (KDE Connect).
+allow user_systemd_t usr_t:file getattr;
 allow user_t tungsten_flatpak_t:fd use;
 allow user_t tungsten_flatpak_t:unix_stream_socket { getattr read write };
 allow user_t tungsten_flatpak_t:fifo_file { getattr ioctl read write };
