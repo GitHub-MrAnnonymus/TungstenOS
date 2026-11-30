@@ -1761,6 +1761,16 @@ allow pipewire_t { tungsten_flatpak_tmpfs_t chromium_tmpfs_t }:file { getattr ma
 # Flatpak adds /var/lib/flatpak/exports/share to XDG_DATA_DIRS; WirePlumber searches it for
 # its own data files, which are not there.
 dontaudit wireplumber_t flatpak_content_t:dir search;
+# WirePlumber reads only its own label in the home. A config folder the session creates
+# (Dux Shell writes device names to ~/.config/wireplumber/wireplumber.conf.d) would keep
+# the label of ~/.config and be ignored: name-based transitions give it that label.
+optional_policy(`
+	gen_require(`
+		type user_t, xdg_config_t, xdg_data_t, wireplumber_home_t;
+	')
+	filetrans_pattern(user_t, xdg_config_t, wireplumber_home_t, dir, "wireplumber")
+	filetrans_pattern(user_t, xdg_data_t, wireplumber_home_t, dir, "wireplumber")
+')
 
 # tungsten-steam.conf links Steam's data paths under ~/.var/app; before any Flatpak app ran,
 # ~/.var does not exist and is not created here. The links follow at the next login.
