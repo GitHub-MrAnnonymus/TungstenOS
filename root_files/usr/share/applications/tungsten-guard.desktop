@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Only for notifications: the shell takes the app icon of a notification from the desktop
+# entry it names (hint desktop-entry=tungsten-guard). Not shown in the launcher.
+Type=Application
+Name=Tungsten Guard
+Icon=tungsten-guard
+Exec=/usr/bin/true
+NoDisplay=true

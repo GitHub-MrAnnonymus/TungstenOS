@@ -311,7 +311,7 @@ PluginComponent {
     }
 
     function notify(summary, body, urgency) {
-        Quickshell.execDetached(["notify-send", "--app-name=Tungsten Guard", "--icon=/usr/share/icons/hicolor/scalable/apps/tungsten-guard.svg",
+        Quickshell.execDetached(["notify-send", "--app-name=Tungsten Guard", "--icon=tungsten-guard", "--hint=string:desktop-entry:tungsten-guard",
                                  "--urgency=" + (urgency || "normal"), summary, body]);
     }
 
