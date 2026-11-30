@@ -193,7 +193,10 @@ if [ "$VM" = 1 ]; then
   echo "Installed $IMAGE_ID $VER (extensions: ${EXTS[*]:-none}) to $DISK. The VM firmware boots it from EFI/BOOT/BOOTX64.EFI."
   exit 0
 fi
-efibootmgr --create --disk "$DISK" --part 1 --label TungstenOS --loader '\EFI\systemd\systemd-bootx64.efi'
+# The entry points at the fallback copy (EFI/BOOT/BOOTX64.EFI, the same systemd-boot): many
+# firmwares (ASUS/AMI) list a fallback loader that no entry names as a second "UEFI OS".
+# The fallback stays, so the disk still boots when a firmware update clears the entries.
+efibootmgr --create --disk "$DISK" --part 1 --label TungstenOS --loader '\EFI\BOOT\BOOTX64.EFI'
 
 # Secure Boot enrollment requires Setup Mode.
 SB_ENROLLED=0
