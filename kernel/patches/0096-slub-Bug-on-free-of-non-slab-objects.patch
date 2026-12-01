@@ -25,10 +25,10 @@ Signed-off-by: Nicolas Bouchinet <nicolas.bouchinet@ssi.gouv.fr>
  1 file changed, 4 insertions(+)
 
 diff --git a/mm/slub.c b/mm/slub.c
-index ce993bd..cd55c12 100644
+index 4ee9361..394006e 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
-@@ -6782,8 +6782,12 @@ static void free_large_kmalloc(struct page *page, void *object)
+@@ -6863,8 +6863,12 @@ static void free_large_kmalloc(struct page *page, void *object)
  		return;
  	}
  

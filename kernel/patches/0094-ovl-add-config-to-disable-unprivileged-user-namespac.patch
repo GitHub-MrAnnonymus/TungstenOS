@@ -40,10 +40,10 @@ index 2ac67e0..3340e13 100644
 +
 +	  If unsure, say N.
 diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
-index c06bfe9..b572f31 100644
+index 5cbf11b..4c259fb 100644
 --- a/fs/overlayfs/super.c
 +++ b/fs/overlayfs/super.c
-@@ -1603,7 +1603,11 @@ struct file_system_type ovl_fs_type = {
+@@ -1639,7 +1639,11 @@ struct file_system_type ovl_fs_type = {
  	.name			= "overlay",
  	.init_fs_context	= ovl_init_fs_context,
  	.parameters		= ovl_parameter_spec,
@@ -52,6 +52,6 @@ index c06bfe9..b572f31 100644
 +#else
 +	.fs_flags		= FS_ALLOW_IDMAP,
 +#endif
- 	.kill_sb		= kill_anon_super,
+ 	.kill_sb		= ovl_kill_sb,
  };
  MODULE_ALIAS_FS("overlay");

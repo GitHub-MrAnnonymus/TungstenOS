@@ -13,10 +13,10 @@ Signed-off-by: Nicolas Bouchinet <nicolas.bouchinet@ssi.gouv.fr>
  1 file changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/mm/slub.c b/mm/slub.c
-index 9ae8fbb..72b2ea8 100644
+index 781b72a..3d76e9a 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
-@@ -946,10 +946,45 @@ static inline void set_canary(struct kmem_cache *s, void *object, unsigned long
+@@ -947,10 +947,45 @@ static inline void set_canary(struct kmem_cache *s, void *object, unsigned long
  	*canary = get_canary_value(canary, value);
  }
  

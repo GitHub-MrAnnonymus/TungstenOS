@@ -41,10 +41,10 @@ index 8fd6835..eaf5935 100644
  }
  
 diff --git a/mm/slub.c b/mm/slub.c
-index 6865d82..1950fc0 100644
+index dbbd0e2..6621f40 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
-@@ -2743,6 +2743,8 @@ bool slab_free_hook(struct kmem_cache *s, void *x, bool init,
+@@ -2744,6 +2744,8 @@ bool slab_free_hook(struct kmem_cache *s, void *x, bool init,
  		 */
  		set_orig_size(s, x, orig_size);
  
@@ -53,7 +53,7 @@ index 6865d82..1950fc0 100644
  	}
  	/* KASAN might put x into memory quarantine, delaying its reuse. */
  	return !kasan_slab_free(s, x, init, still_accessible, false);
-@@ -2786,6 +2788,22 @@ bool slab_free_freelist_hook(struct kmem_cache *s, void **head, void **tail,
+@@ -2787,6 +2789,22 @@ bool slab_free_freelist_hook(struct kmem_cache *s, void **head, void **tail,
  			 * accordingly if object's reuse is delayed.
  			 */
  			--(*cnt);

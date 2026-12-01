@@ -13,7 +13,7 @@ Signed-off-by: Daniel Micay <danielmicay@gmail.com>
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/ata/libata-core.c b/drivers/ata/libata-core.c
-index 30572ca..95c2895 100644
+index e61bc88..2bf2b23 100644
 --- a/drivers/ata/libata-core.c
 +++ b/drivers/ata/libata-core.c
 @@ -5060,6 +5060,7 @@ void __ata_qc_complete(struct ata_queued_cmd *qc)

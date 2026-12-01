@@ -17,7 +17,7 @@ Signed-off-by: Nicolas Bouchinet <nicolas.bouchinet@ssi.gouv.fr>
  4 files changed, 47 insertions(+), 3 deletions(-)
 
 diff --git a/fs/inode.c b/fs/inode.c
-index bc93c17..729309f 100644
+index bf7b38c..ee2d320 100644
 --- a/fs/inode.c
 +++ b/fs/inode.c
 @@ -163,6 +163,10 @@ late_initcall(mg_debugfs_init);
@@ -48,7 +48,7 @@ index bc93c17..729309f 100644
  
  static int __init init_fs_inode_sysctls(void)
 diff --git a/fs/stat.c b/fs/stat.c
-index e03954c..0940e15 100644
+index 689c610..efac025 100644
 --- a/fs/stat.c
 +++ b/fs/stat.c
 @@ -52,7 +52,10 @@ void fill_mg_cmtime(struct kstat *stat, u32 request_mask, struct inode *inode)
@@ -108,7 +108,7 @@ index e03954c..0940e15 100644
  			return ret;
  	} else {
 diff --git a/include/linux/fs.h b/include/linux/fs.h
-index f155984..c37c060 100644
+index 0296f1f..ae807c6 100644
 --- a/include/linux/fs.h
 +++ b/include/linux/fs.h
 @@ -3691,4 +3691,15 @@ static inline bool extensible_ioctl_valid(unsigned int cmd_a,
@@ -128,7 +128,7 @@ index f155984..c37c060 100644
 +
  #endif /* _LINUX_FS_H */
 diff --git a/include/linux/fsnotify.h b/include/linux/fsnotify.h
-index bda798b..a5b2c16 100644
+index a4a29b3..a608410 100644
 --- a/include/linux/fsnotify.h
 +++ b/include/linux/fsnotify.h
 @@ -124,6 +124,9 @@ static inline int fsnotify_file(struct file *file, __u32 mask)
