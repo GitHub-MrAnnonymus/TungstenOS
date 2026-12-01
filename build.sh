@@ -84,6 +84,7 @@ PACKAGES=(
   pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol qt6-multimedia-ffmpeg
   gnome-keyring wl-clipboard grim slurp libnotify xdg-utils udiskie
   power-profiles-daemon trivalent android-tools tailscale  # Bazaar: a Flatpak (default-flatpaks)
+  sequoia-chameleon-gnupg  # update signatures checked with Sequoia (/usr/lib/tungsten/sq/gpg)
   usbmuxd  # iPhone pairing ("Trust this computer"), needed for USB tethering from an iPhone
 
   # Dev containers: rootless Podman with gVisor as its only runtime (visorbox, runsc)

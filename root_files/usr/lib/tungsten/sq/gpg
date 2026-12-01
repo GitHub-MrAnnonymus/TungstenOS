@@ -1,0 +1,16 @@
+#!/bin/sh
+# OpenPGP verification of updates with Sequoia (Rust) instead of GnuPG: systemd-pull, which
+# systemd-sysupdate uses, runs "gpg2" or "gpg" from PATH to check SHA256SUMS.gpg, and the
+# sysupdate services and guard-check put this directory first in PATH (drop-ins named
+# 30-tungsten-sequoia.conf). Sequoia's GnuPG replacement lacks --import-options=merge-only;
+# that option and --auto-key-import only import a signing key embedded in the signature,
+# and the release key is complete in the keyring, so both are dropped. The rest goes to
+# gpg-sq unchanged; it exits 0 only for a good signature by a key in the keyring.
+for a; do
+  shift
+  case $a in
+    --auto-key-import|--import-options=*) ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+exec /usr/bin/gpg-sq "$@"
