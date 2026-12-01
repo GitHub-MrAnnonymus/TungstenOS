@@ -173,7 +173,7 @@ jobs:
           make_latest: false
           # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
           # them stable 24 hours after the build unless that happened earlier.
-          body: ${{ inputs.security && 'Security build: Arch fixed advisories for packages in the previous image. auto-promote: security' || '' }}
+          body: "${{ inputs.security && 'Security build: Arch fixed advisories for packages in the previous image. auto-promote: security' || '' }}"
           files: out/*
 
       # The experimental channel's fixed URL (releases/download/experimental/), which
