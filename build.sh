@@ -471,6 +471,9 @@ mkdir -p "$WORKDIR"/usr/lib/pacman
 cp -a "$WORKDIR"/var/lib/pacman/local "$WORKDIR"/var/lib/pacman/sync "$WORKDIR"/usr/lib/pacman/
 grep -q '^#DBPath' "$WORKDIR"/etc/pacman.conf
 sed -i 's|^#DBPath.*|DBPath      = /usr/lib/pacman/|' "$WORKDIR"/etc/pacman.conf
+# The image's package versions, published with it: scripts/security-check.sh compares them
+# with the Arch Security Tracker and starts a build when a fix is out.
+pacman --root "$WORKDIR" --dbpath "$WORKDIR"/var/lib/pacman -Q > "$OUT/${IMAGE_ID}_${OS_BUILD_TAG}.packages"
 
 # --- Hermetic /usr: everything outside /usr is recreated from /usr on boot ---
 phase "Hermetic /usr"

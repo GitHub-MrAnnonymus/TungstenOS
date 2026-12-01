@@ -1,0 +1,25 @@
+name: Security fixes
+# Every six hours: when Arch has fixed a security advisory for a package in the newest
+# image, start an image build at once instead of waiting for the scheduled one
+# (scripts/security-check.sh). Builds nothing itself.
+on:
+  schedule:
+    - cron: '45 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write   # starts build.yml
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed github-cli jq curl
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/security-check.sh
