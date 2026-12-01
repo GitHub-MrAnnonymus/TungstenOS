@@ -16,6 +16,11 @@ on:
       - build.sh
       - .github/workflows/build.yml
   workflow_dispatch:
+    inputs:
+      security:
+        description: Started by the security check (promoted to stable after 24 hours unless promoted earlier)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -166,6 +171,9 @@ jobs:
           # marks it as latest, which stable machines update from.
           prerelease: true
           make_latest: false
+          # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
+          # them stable 24 hours after the build unless that happened earlier.
+          body: ${{ inputs.security && 'Security build: Arch fixed advisories for packages in the previous image. auto-promote: security' || '' }}
           files: out/*
 
       # The experimental channel's fixed URL (releases/download/experimental/), which

@@ -9,6 +9,11 @@ on:
       tag:
         description: Release to promote (e.g. 202611162255); empty = the newest build
         required: false
+  # Hourly: a security build (release notes say "auto-promote: security", set by
+  # build.yml for builds started by scripts/security-check.sh) becomes stable 24 hours
+  # after it was built, unless it or a newer image was promoted before.
+  schedule:
+    - cron: '20 * * * *'
 
 permissions:
   contents: write
@@ -18,6 +23,7 @@ concurrency:
 
 jobs:
   promote:
+    if: github.event_name == 'workflow_dispatch'
     environment: release
     runs-on: ubuntu-latest
     steps:
@@ -40,3 +46,31 @@ jobs:
           fi
           gh release edit "$TAG" --prerelease=false --latest
           echo "Stable is now $TAG (was ${latest:-none})." >> "$GITHUB_STEP_SUMMARY"
+
+  auto:
+    if: github.event_name == 'schedule'
+    environment: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote security builds after 24 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || :)
+          [[ $latest =~ ^[0-9]{12}$ ]] || latest=0
+          now=$(date -u +%s)
+          pick=""
+          # Image releases are tagged with the build time in UTC (YYYYMMDDHHMM).
+          for tag in $(gh release list --limit 100 --json tagName,isPrerelease \
+                         --jq '.[] | select(.isPrerelease) | .tagName' | grep -E '^[0-9]{12}$' | sort); do
+            [ "$tag" -gt "$latest" ] || continue
+            built=$(date -u -d "${tag:0:8} ${tag:8:2}:${tag:10:2}" +%s)
+            [ $(( now - built )) -ge 86400 ] || continue
+            gh release view "$tag" --json body --jq .body | grep -q 'auto-promote: security' || continue
+            pick=$tag
+          done
+          if [ -z "$pick" ]; then echo "Nothing to promote."; exit 0; fi
+          gh release edit "$pick" --prerelease=false --latest
+          echo "Stable is now $pick (security build, not promoted within 24 hours; was $latest)." >> "$GITHUB_STEP_SUMMARY"

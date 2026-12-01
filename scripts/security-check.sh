@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts an image build as soon as Arch has fixed a security advisory for a package in the
 # newest image, instead of waiting for the scheduled build (every two days). Run every six
-# hours by .github/workflows/security.yml.
+# hours by .github/workflows/security.yml. Such a build becomes stable on its own 24 hours
+# later unless promoted earlier (.github/workflows/promote.yml).
 #
 # Compares the newest image's package list (<image>.packages, published with each build)
 # with the Arch Security Tracker: an advisory counts when the image has a version older
@@ -69,7 +70,7 @@ case $runs in
   "completed "*) ;;
   *) echo "An image build is already running or queued ($runs)."; exit 0 ;;
 esac
-gh workflow run build.yml --repo "$REPO" --ref master
+gh workflow run build.yml --repo "$REPO" --ref master -f security=true
 echo "Image build started for ${#build[@]} fixed advisories."
 {
   echo "### Image build started for security fixes"
