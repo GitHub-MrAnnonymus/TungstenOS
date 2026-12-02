@@ -1932,3 +1932,28 @@ optional_policy(`
 	allow usbmuxd_t udev_runtime_t:file read_file_perms;
 	allow usbmuxd_t udev_runtime_t:lnk_file read_lnk_file_perms;
 ')
+
+########################################
+# Harmless refusals that came up in every boot log and hid the ones that matter.
+
+gen_require(`
+	type user_systemd_t, dri_device_t, tailscaled_t, binfmt_misc_fs_t;
+')
+# The user manager looks at the render node (device access of user units); getattr only.
+allow user_systemd_t dri_device_t:chr_file getattr;
+# tailscaled checks for WSL (/proc/sys/fs/binfmt_misc/WSLInterop); not on Linux proper.
+dontaudit tailscaled_t binfmt_misc_fs_t:dir search;
+optional_policy(`
+	gen_require(`
+		type bluetooth_t, udev_runtime_t;
+	')
+	# bluetoothd checks whether udev runs (/run/udev/control); it does.
+	dontaudit bluetooth_t udev_runtime_t:lnk_file read;
+')
+optional_policy(`
+	gen_require(`
+		type chromium_t, syslogd_runtime_t;
+	')
+	# Trivalent tries the system log (/dev/log); the browser does not write to the journal.
+	dontaudit chromium_t syslogd_runtime_t:dir search;
+')
