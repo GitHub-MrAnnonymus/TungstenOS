@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs before the Dux Shell service stops (dms.service.d/20-tungsten-shutdown.conf). On
+# power-off and reboot, systemd stops the shell before Hyprland (the shell is ordered after
+# the graphical session). If the session was locked, Hyprland then sees its lock screen
+# vanish and shows "lock screen crashed" until it is stopped itself. So when the system
+# goes down, end Hyprland first, while the lock screen still covers the session.
+# A shell restart (updates, new desktop defaults) leaves Hyprland alone.
+[ "$(systemctl is-system-running 2>/dev/null)" = stopping ] || exit 0
+uid=$(id -u)
+pkill -TERM -x -u "$uid" Hyprland || exit 0
+for _ in $(seq 30); do
+  pgrep -x -u "$uid" Hyprland >/dev/null || exit 0
+  sleep 0.1
+done
+exit 0
