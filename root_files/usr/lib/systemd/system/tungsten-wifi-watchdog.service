@@ -10,6 +10,28 @@ Restart=on-failure
 RestartSec=10
 # No writable executable memory: shell scripts and system tools need none.
 MemoryDenyWriteExecute=yes
+# Sandbox: reads the kernel log from the journal, writes only the PCI remove/rescan files
+# in /sys (no ProtectKernelTunables, which would make /sys read-only). As root, owning
+# those files and the journal, it needs no capabilities.
+ProtectSystem=strict
+CapabilityBoundingSet=
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

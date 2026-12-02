@@ -407,6 +407,11 @@ done
 # daemon is D-Bus activatable, so "disabled" is not enough to keep the machine from
 # announcing itself on every network. Network printers are added by address.
 systemctl mask avahi-daemon.service avahi-daemon.socket
+# pacman's keyring agents (sockets for /etc/pacman.d/gnupg, enabled by the pacman package)
+# and the weekly key refresh over the network, both as root: pacman installs nothing on
+# an installed system (images and extensions come signed, checked by sysupdate).
+systemctl mask {dirmngr,gpg-agent,gpg-agent-browser,gpg-agent-extra,gpg-agent-ssh,keyboxd}@etc-pacman.d-gnupg.socket \
+  archlinux-keyring-wkd-sync.timer
 # Menu entries of tools that come in only as dependencies (avahi browsers, hwloc,
 # v4l-utils): installed, but not offered in the app launcher.
 for f in bvnc bssh avahi-discover lstopo qv4l2 qvidcap; do

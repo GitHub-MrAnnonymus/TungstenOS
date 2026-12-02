@@ -10,6 +10,29 @@ RestartSec=10
 Nice=10
 # No writable executable memory: shell scripts and system tools need none.
 MemoryDenyWriteExecute=yes
+# Sandbox: reads the audit log (ausearch), writes the event files in /run/tungsten-guard
+# and gives each to its user (CAP_CHOWN; CAP_DAC_OVERRIDE to append to a file the user owns).
+ProtectSystem=strict
+ReadWritePaths=/run/tungsten-guard
+ProtectKernelTunables=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
