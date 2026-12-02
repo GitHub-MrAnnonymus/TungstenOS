@@ -119,8 +119,8 @@ pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungst
 # panel when the login screen and the session start (packages/hyprland).
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten hyprland .*\[installed' >/dev/null \
   || { echo "hyprland is not the patched [tungsten] build; update packages/hyprland" >&2; exit 1; }
-# And oo7: the [tungsten] build's pam_oo7 has the "unlock" option the lock screen uses
-# (/etc/pam.d/dankshell); with Arch's, keyrings stayed locked after unlocking the screen.
+# And oo7: the [tungsten] build's pam_oo7 unlocks during auth when the daemon runs, which
+# the lock screen needs (/etc/pam.d/dankshell); with Arch's, keyrings stayed locked.
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten oo7 .*\[installed' >/dev/null \
   || { echo "oo7 is not the patched [tungsten] build; update packages/oo7" >&2; exit 1; }
 # And aquamarine (its DRM backend): Arch's switches the outputs off when the compositor exits,

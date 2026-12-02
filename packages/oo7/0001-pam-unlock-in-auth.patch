@@ -1,49 +1,24 @@
 diff --git a/pam/src/lib.rs b/pam/src/lib.rs
-index 17ae797..812fb88 100644
+index 17ae797..7f969c9 100644
 --- a/pam/src/lib.rs
 +++ b/pam/src/lib.rs
-@@ -118,8 +118,8 @@ unsafe extern "C" fn cleanup_password(
- pub unsafe extern "C" fn pam_sm_authenticate(
-     pamh: *mut pam_handle_t,
-     _flags: c_int,
--    _argc: c_int,
--    _argv: *mut *const c_char,
-+    argc: c_int,
-+    argv: *mut *const c_char,
- ) -> c_int {
-     // Initialize journald logging for PAM module
-     // PAM modules should log to journald/syslog, not stdout/stderr
-@@ -152,6 +152,35 @@ pub unsafe extern "C" fn pam_sm_authenticate(
+@@ -152,6 +152,21 @@ pub unsafe extern "C" fn pam_sm_authenticate(
          return PAM_SUCCESS;
      }
  
-+    // "unlock": send the password to a running daemon now. Screen lockers only run the auth
-+    // stack, never open a session, so the stashed password would never be used and a
-+    // keyring locked with the screen would stay locked after unlocking it.
-+    let mut unlock_now = false;
-+    for i in 0..argc {
-+        let arg_ptr = unsafe { *argv.offset(i as isize) };
-+        if !arg_ptr.is_null() {
-+            let arg_cstr = unsafe { CStr::from_ptr(arg_ptr) };
-+            if let Ok(arg_str) = arg_cstr.to_str()
-+                && arg_str == "unlock"
-+            {
-+                unlock_now = true;
++    // As pam_gnome_keyring: if the user's daemon is already running, unlock now. Screen
++    // lockers only run the auth stack and never open a session, so a password stashed for
++    // the session would never reach the daemon and the keyring would stay locked. At login
++    // the daemon is not running yet: the password is stashed for pam_sm_open_session.
++    if let Some((user_uid, user_gid)) = get_user_credentials(&username) {
++        let message = PamMessage::unlock(username.clone(), password.to_vec());
++        match send_secret_to_daemon(message, user_uid, user_gid, false) {
++            Ok(_) => {
++                tracing::info!("Daemon running, unlocked during authentication");
++                return PAM_SUCCESS;
 +            }
++            Err(e) => tracing::debug!("Daemon not reachable during authentication ({e})"),
 +        }
-+    }
-+    if unlock_now {
-+        match get_user_credentials(&username) {
-+            Some((user_uid, user_gid)) => {
-+                let message = PamMessage::unlock(username.clone(), password.to_vec());
-+                match send_secret_to_daemon(message, user_uid, user_gid, false) {
-+                    Ok(_) => tracing::info!("Sent secret to oo7 daemon during authentication"),
-+                    Err(e) => tracing::info!("Could not send secret during authentication: {e}"),
-+                }
-+            }
-+            None => tracing::error!("Failed to get credentials for user: {}", username),
-+        }
-+        return PAM_SUCCESS;
 +    }
 +
      tracing::info!(

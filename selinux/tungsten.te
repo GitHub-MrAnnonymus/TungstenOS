@@ -1980,8 +1980,8 @@ gen_require(`
 ')
 # Its unit sets NoNewPrivileges: the user manager enters the domain under no_new_privs.
 allow user_systemd_t user_gkeyringd_t:process2 nnp_transition;
-# pam_oo7 hands the login password to the daemon over $XDG_RUNTIME_DIR/oo7/pam.sock: from
-# greetd at login (xdm_t, switched to the user) and from the lock screen (user_t, "unlock").
+# pam_oo7 hands the login password to the daemon over /run/user/<uid>/oo7-pam.sock: from
+# greetd at login (xdm_t, switched to the user) and from the lock screen (user_t).
 allow { xdm_t user_t } user_gkeyringd_t:unix_stream_socket connectto;
 allow xdm_t user_runtime_t:dir search;
 allow xdm_t user_runtime_t:sock_file write;

@@ -2,7 +2,7 @@
 # The DankMaterialShell lock screen: the same checks as a login (pam_faillock, the failure
 # delay, systemd-homed), then oo7 unlocks the keyrings that were locked with the session
 # (tungsten-keyring-lock.service), using the password just typed. A lock screen runs only
-# auth, so pam_oo7 sends the password right away ("unlock", a TungstenOS patch).
+# auth; pam_oo7 unlocks there when the daemon runs (a TungstenOS patch, oo7 issue #587).
 auth       include      system-auth
-auth       optional     pam_oo7.so unlock
+auth       optional     pam_oo7.so
 account    include      system-auth
