@@ -1,8 +1,9 @@
 #!/bin/bash
-# Locks every gnome-keyring collection while the session is locked, so the secrets are not
-# decrypted in memory while the machine is unattended. Watches the session's LockedHint
-# and Lock signal at logind; the lock screen unlocks the keyrings again through PAM
-# (/etc/pam.d/dankshell), otherwise the next app that needs a secret asks for the password.
+# Locks every keyring collection (oo7, through the Secret Service API) while the session is
+# locked, so the secrets are not decrypted in memory while the machine is unattended.
+# Watches the session's LockedHint and Lock signal at logind; the lock screen unlocks the
+# keyrings again through PAM (/etc/pam.d/dankshell, pam_oo7 unlock), otherwise the next app
+# that needs a secret asks for the password.
 # With USB auto-lock on (Tungsten Guard: ~/.config/tungsten/usb-autolock), it also locks
 # the empty external USB ports while the session is locked, and unlocks them afterwards
 # unless they were already locked by hand.

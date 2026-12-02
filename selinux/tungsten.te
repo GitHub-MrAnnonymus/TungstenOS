@@ -1968,3 +1968,28 @@ optional_policy(`
 	dontaudit bootloader_t self:capability sys_ptrace;
 	dontaudit bootloader_t self:capability2 perfmon;
 ')
+
+########################################
+# oo7 (Secret Service in Rust, replaces gnome-keyring). The daemon runs in gnome-keyring's
+# domain through its label (gkeyringd_exec_t, tungsten.fc), so refpolicy's confinement of
+# gnome-keyring applies; the keyrings are where gnome-keyring kept them
+# (~/.local/share/keyrings, v1/ inside). What oo7 does differently:
+
+gen_require(`
+	type user_systemd_t, user_gkeyringd_t, user_t, xdm_t, user_runtime_t;
+')
+# Its unit sets NoNewPrivileges: the user manager enters the domain under no_new_privs.
+allow user_systemd_t user_gkeyringd_t:process2 nnp_transition;
+# pam_oo7 hands the login password to the daemon over $XDG_RUNTIME_DIR/oo7/pam.sock: from
+# greetd at login (xdm_t, switched to the user) and from the lock screen (user_t, "unlock").
+allow { xdm_t user_t } user_gkeyringd_t:unix_stream_socket connectto;
+allow xdm_t user_runtime_t:dir search;
+allow xdm_t user_runtime_t:sock_file write;
+# If the daemon is not up yet at login, pam_oo7 starts oo7-daemon-login (still xdm_t),
+# which keeps the password on /run/user/<uid>/oo7-daemon-login.sock until the daemon
+# connects and takes it (passed as a sealed memfd).
+allow xdm_t user_runtime_t:dir { add_name remove_name write };
+allow xdm_t user_runtime_t:sock_file { create unlink };
+allow user_gkeyringd_t xdm_t:unix_stream_socket connectto;
+allow user_gkeyringd_t xdm_t:fd use;
+allow user_gkeyringd_t user_runtime_t:sock_file write;

@@ -82,7 +82,7 @@ PACKAGES=(
   ttf-manrope ttf-jetbrains-mono  # UI and monospace fonts (fontconfig: 50-tungsten-fonts.conf)
   ttf-jetbrains-mono noto-fonts noto-fonts-emoji
   pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol qt6-multimedia-ffmpeg
-  gnome-keyring wl-clipboard grim slurp libnotify xdg-utils udiskie
+  oo7 gcr wl-clipboard grim slurp libnotify xdg-utils udiskie  # oo7: Secret Service (Rust); gcr: its password prompt
   power-profiles-daemon trivalent android-tools tailscale  # Bazaar: a Flatpak (default-flatpaks)
   sequoia-chameleon-gnupg  # update signatures checked with Sequoia (/usr/lib/tungsten/sq/gpg)
   usbmuxd  # iPhone pairing ("Trust this computer"), needed for USB tethering from an iPhone
@@ -119,6 +119,10 @@ pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungst
 # panel when the login screen and the session start (packages/hyprland).
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten hyprland .*\[installed' >/dev/null \
   || { echo "hyprland is not the patched [tungsten] build; update packages/hyprland" >&2; exit 1; }
+# And oo7: the [tungsten] build's pam_oo7 has the "unlock" option the lock screen uses
+# (/etc/pam.d/dankshell); with Arch's, keyrings stayed locked after unlocking the screen.
+pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten oo7 .*\[installed' >/dev/null \
+  || { echo "oo7 is not the patched [tungsten] build; update packages/oo7" >&2; exit 1; }
 # And aquamarine (its DRM backend): Arch's switches the outputs off when the compositor exits,
 # so every handover between login screen and session power-cycled the panel (packages/aquamarine).
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten aquamarine .*\[installed' >/dev/null \
@@ -128,7 +132,7 @@ pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungst
 phase "Configuration"
 cp -r "$SRC"/root_files/. "$WORKDIR"/
 chmod 600 "$WORKDIR"/etc/crypttab   # as Arch's filesystem package ships it
-# gnome-keyring creates ~/.local/share/keyrings on the first login; without ~/.local it
+# oo7 creates ~/.local/share/keyrings on the first login (as gnome-keyring did); without ~/.local it
 # would create that in the home's top directory type, which its domain may not use.
 install -d -m 700 "$WORKDIR"/etc/skel/.local/share/keyrings
 # The user folders named in skel's user-dirs.dirs (xdg-user-dirs, which would create them
@@ -228,11 +232,12 @@ systemctl enable systemd-sysupdate-notify-pcrlock.socket
 systemctl disable systemd-timesyncd.service
 # Locale, keymap and timezone come from the image, and root stays locked: never ask.
 systemctl mask systemd-firstboot.service
-# Locks the keyrings while a session is locked; XDG folders in the sidebar; user tmpfiles
+# oo7-daemon (Secret Service) with the session, so it takes the login password from PAM;
+# locks the keyrings while a session is locked; XDG folders in the sidebar; user tmpfiles
 # (Steam's data directory, tungsten-steam.conf), which the image's presets leave disabled;
 # Dux Search's index service (file search in the Dux Shell launcher); exec directories for the
 # Flatpak apps in TUNGSTEN_EXEC_APPS (/usr/lib/tungsten/exec-apps).
-systemctl --global enable tungsten-keyring-lock.service tungsten-user-folders.service tungsten-exec-apps.service \
+systemctl --global enable oo7-daemon.service tungsten-keyring-lock.service tungsten-user-folders.service tungsten-exec-apps.service \
   systemd-tmpfiles-setup.service systemd-tmpfiles-clean.timer dsearch.service
 # See /etc/systemd/logind.conf
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
@@ -371,11 +376,13 @@ sed -i '/^session *required *pam_selinux.so open/i session    optional   pam_exe
 grep -q '^auth *required *pam_faillock.so *preauth' /etc/pam.d/system-auth
 sed -i '/^auth *required *pam_faillock.so *preauth/a auth       optional                    pam_faildelay.so     delay=3000000' /etc/pam.d/system-auth
 
-# gnome-keyring: the login password unlocks the login keyring.
+# oo7: the login password unlocks the login keyring. pam_oo7 keeps it from auth and hands
+# it to oo7-daemon in the session (auto_start: through oo7-daemon-login when the daemon
+# is not up yet, which it picks up when it starts).
 grep -q '^auth *include *system-local-login' /etc/pam.d/greetd
-grep -q pam_gnome_keyring /etc/pam.d/greetd || {
-  sed -i '/^auth *include *system-local-login/a auth       optional     pam_gnome_keyring.so' /etc/pam.d/greetd
-  sed -i '/^session *include *system-local-login/a session    optional     pam_gnome_keyring.so auto_start' /etc/pam.d/greetd
+grep -q pam_oo7 /etc/pam.d/greetd || {
+  sed -i '/^auth *include *system-local-login/a auth       optional     pam_oo7.so' /etc/pam.d/greetd
+  sed -i '/^session *include *system-local-login/a session    optional     pam_oo7.so auto_start' /etc/pam.d/greetd
 }
 
 # The administrator (wheel) only authorizes run0/polkit; it may not log in at the login

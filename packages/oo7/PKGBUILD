@@ -1,0 +1,58 @@
+# Arch's oo7 (Secret Service in Rust, replacing gnome-keyring), plus one patch: pam_oo7
+# gets an "unlock" option that sends the password to a running daemon during auth. Screen
+# lockers run only the auth stack, so without it a keyring locked with the screen
+# (tungsten-keyring-lock) stayed locked after unlocking. The Python bindings are left out.
+# Tags are unsigned: pinned by commit.
+
+pkgname=oo7
+pkgver=0.7.3
+_commit=5cbd7a60afd8bd73063b98e553d908205cdc14a2  # tag 0.7.3
+pkgrel=2.1
+pkgdesc='A Secret Service provider (TungstenOS: pam_oo7 unlock option)'
+arch=(x86_64)
+url='https://linux-credentials.github.io/oo7/oo7/'
+license=(MIT)
+depends=(glibc libgcc pam)
+makedepends=(git meson rust)
+provides=(org.freedesktop.secrets)
+source=("git+https://github.com/linux-credentials/oo7#commit=$_commit"
+        0001-pam-unlock-in-auth.patch)
+sha256sums=('SKIP'
+            'b25536f687400890ce9f409f7ad4211c0c9a04133ad2f58f1fa8fdf27abb802b')
+
+export CARGO_PROFILE_RELEASE_DEBUG=2 \
+       CARGO_PROFILE_RELEASE_STRIP=false \
+       CARGO_PROFILE_RELEASE_LTO=true \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+
+prepare() {
+  cd oo7
+  # As Arch: https://github.com/linux-credentials/oo7/issues/712
+  git cherry-pick -n 74c4d5446ce3ad4d669caff8054937a732cc2111
+  patch -Np1 -i ../0001-pam-unlock-in-auth.patch
+  rm -fr .git
+  export CARGO_HOME="$srcdir"/cargo-home
+  cargo fetch --locked --target host-tuple
+}
+
+build() {
+  cd oo7
+  export CARGO_HOME="$srcdir"/cargo-home
+  cargo build --release --frozen
+  for _dir in server portal pam; do
+    meson build-$_dir $_dir --prefix=/usr --libexecdir=lib
+    # Each meson project builds the Rust sources with its own --target-dir; share one.
+    rmdir build-$_dir/src
+    ln -sr target build-$_dir/src
+    meson compile -C build-$_dir
+  done
+}
+
+package() {
+  cd oo7
+  for _dir in server portal pam; do
+    meson install -C build-$_dir --destdir="$pkgdir"
+  done
+  install -Dm755 -t "$pkgdir"/usr/bin target/release/cargo-credential-oo7 target/release/oo7-cli
+  install -Dm644 LICENSE -t "$pkgdir"/usr/share/licenses/$pkgname
+}

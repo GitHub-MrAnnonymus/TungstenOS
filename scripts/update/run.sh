@@ -76,6 +76,7 @@ run dux-files       scripts/update/git-tag.sh dux-files https://github.com/duxla
 run dux-search      scripts/update/git-tag.sh dux-search https://github.com/duxlabs-dev/dux-search.git
 run aquamarine      scripts/update/aquamarine.sh
 run hyprland        scripts/update/hyprland.sh
+run oo7             scripts/update/oo7.sh
 run qt-rebuild      scripts/update/qt-rebuild.sh
 run soname-rebuild  scripts/update/soname-rebuild.sh
 push_branch

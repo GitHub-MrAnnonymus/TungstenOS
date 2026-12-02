@@ -52,6 +52,11 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 /usr/lib/tungsten/skel-sync			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/session-shutdown		--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/exec-apps			--	gen_context(system_u:object_r:bin_t)
+# oo7 (Secret Service, replaces gnome-keyring): the daemon runs in gnome-keyring's domain
+# (user_gkeyringd_t, tungsten.te); its portal backend and PAM login helper are programs.
+/usr/lib/oo7-daemon				--	gen_context(system_u:object_r:gkeyringd_exec_t)
+/usr/lib/oo7-portal				--	gen_context(system_u:object_r:bin_t)
+/usr/lib/oo7-daemon-login			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/relabel			--	gen_context(system_u:object_r:bin_t)
 # Update signature verification with Sequoia (gpg/gpg2 wrapper, PATH of the sysupdate services).
 /usr/lib/tungsten/sq(/.*)?				gen_context(system_u:object_r:bin_t)

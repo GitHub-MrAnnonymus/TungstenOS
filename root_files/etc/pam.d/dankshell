@@ -1,7 +1,8 @@
 #%PAM-1.0
 # The DankMaterialShell lock screen: the same checks as a login (pam_faillock, the failure
-# delay, systemd-homed), then gnome-keyring unlocks the keyrings that were locked with the
-# session (tungsten-keyring-lock.service), using the password just typed.
+# delay, systemd-homed), then oo7 unlocks the keyrings that were locked with the session
+# (tungsten-keyring-lock.service), using the password just typed. A lock screen runs only
+# auth, so pam_oo7 sends the password right away ("unlock", a TungstenOS patch).
 auth       include      system-auth
-auth       optional     pam_gnome_keyring.so
+auth       optional     pam_oo7.so unlock
 account    include      system-auth
