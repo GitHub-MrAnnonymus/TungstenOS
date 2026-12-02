@@ -6,6 +6,8 @@ After=systemd-tmpfiles-setup.service
 [Service]
 Type=oneshot
 ExecStart=/usr/lib/tungsten/usb-lock status
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

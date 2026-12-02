@@ -7,3 +7,5 @@ ConditionPathExists=/etc/initrd-release
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/sh -ec 'cat /etc/ipe_setup/hardened.policy.p7b > /sys/kernel/security/ipe/new_policy && echo 1 > /sys/kernel/security/ipe/policies/hardened/active'
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

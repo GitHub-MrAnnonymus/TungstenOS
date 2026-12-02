@@ -8,6 +8,8 @@ ConditionPathExistsGlob=/sys/bus/pci/drivers/iwlwifi/0000:*
 ExecStart=/usr/lib/tungsten/wifi-watchdog
 Restart=on-failure
 RestartSec=10
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

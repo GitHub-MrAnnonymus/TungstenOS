@@ -10,6 +10,8 @@ ConditionPathExists=/var/lib/systemd/pcrlock.json
 # simple: waits for a session in the background without holding up multi-user.target.
 Type=simple
 ExecStart=/usr/local/lib/tungsten/boot-confirm
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

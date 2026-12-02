@@ -11,6 +11,8 @@ Type=exec
 ExecStart=/usr/lib/tungsten/flatpak-defaults
 Restart=on-failure
 RestartSec=10min
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

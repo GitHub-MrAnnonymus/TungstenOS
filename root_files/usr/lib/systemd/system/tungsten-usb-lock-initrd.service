@@ -14,3 +14,5 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-/usr/bin/udevadm settle --timeout=5
 ExecStart=/usr/lib/tungsten/usb-lock initrd
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

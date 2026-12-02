@@ -9,3 +9,5 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/tungsten/usb-lock lock
 ExecStop=/usr/lib/tungsten/usb-lock unlock
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

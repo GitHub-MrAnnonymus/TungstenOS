@@ -10,3 +10,5 @@ Before=initrd-fs.target initrd-parse-etc.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/tungsten/etc-overlay
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

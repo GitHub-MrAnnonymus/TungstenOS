@@ -9,3 +9,5 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/lib/tungsten/flatpak-update
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

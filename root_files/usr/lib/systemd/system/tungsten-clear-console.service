@@ -12,6 +12,8 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/sh -c 'printf "\\033[H\\033[2J\\033[3J\\033[?25l" > /dev/tty1'
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=poweroff.target reboot.target halt.target kexec.target

@@ -10,6 +10,8 @@ ConditionSecurity=uefi-secureboot
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/tungsten/secureboot-update
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

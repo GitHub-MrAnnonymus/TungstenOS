@@ -13,3 +13,5 @@ OnFailureJobMode=replace-irreversibly
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/sh -ec 'grep -qw selinux /sys/kernel/security/lsm || { echo "SELinux is not active (lsm= on the kernel command line); refusing to boot." > /dev/kmsg; exit 1; }'
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes

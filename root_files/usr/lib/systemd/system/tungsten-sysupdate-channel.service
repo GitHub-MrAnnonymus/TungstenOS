@@ -9,6 +9,8 @@ Before=sysinit.target systemd-sysupdate.service systemd-sysupdated.service tungs
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/tungsten/sysupdate-channel
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=sysinit.target

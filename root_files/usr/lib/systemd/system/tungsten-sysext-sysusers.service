@@ -13,6 +13,8 @@ ConditionDirectoryNotEmpty=/var/lib/extensions
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/systemd-sysusers
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=sysinit.target

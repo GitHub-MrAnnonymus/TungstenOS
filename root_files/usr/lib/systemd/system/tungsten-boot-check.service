@@ -11,6 +11,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/sleep 20
 ExecStart=/usr/bin/systemctl is-active --quiet greetd.service
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 RequiredBy=boot-complete.target

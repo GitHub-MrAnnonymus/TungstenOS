@@ -8,6 +8,8 @@ Before=usbguard.service
 Type=oneshot
 ExecStartPre=/usr/bin/udevadm settle
 ExecStart=/usr/bin/sh -c 'umask 077 && usbguard generate-policy > /etc/usbguard/rules.conf'
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 RequiredBy=usbguard.service

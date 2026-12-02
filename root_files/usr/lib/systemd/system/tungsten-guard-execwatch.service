@@ -8,6 +8,8 @@ ExecStart=/usr/lib/tungsten/guard-execwatch
 Restart=on-failure
 RestartSec=10
 Nice=10
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

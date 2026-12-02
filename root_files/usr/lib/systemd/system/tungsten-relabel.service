@@ -21,6 +21,8 @@ RemainAfterExit=yes
 # The top directories first (the script itself reads /etc/selinux/config through them).
 ExecStartPre=/usr/bin/restorecon -F / /etc /var /var/lib
 ExecStart=/usr/lib/tungsten/relabel
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=sysinit.target

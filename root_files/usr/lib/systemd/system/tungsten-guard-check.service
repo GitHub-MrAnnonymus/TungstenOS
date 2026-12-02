@@ -8,3 +8,5 @@ Type=oneshot
 ExecStart=/usr/lib/tungsten/guard-check
 Nice=10
 IOSchedulingClass=idle
+# No writable executable memory: shell scripts and system tools need none.
+MemoryDenyWriteExecute=yes
