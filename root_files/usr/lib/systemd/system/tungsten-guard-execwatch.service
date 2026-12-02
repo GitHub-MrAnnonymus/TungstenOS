@@ -33,6 +33,10 @@ ProtectHostname=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
+# Other processes invisible in /proc; new files private. (No ProcSubset=pid: journalctl
+# reads the boot ID from /proc/sys.)
+ProtectProc=invisible
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

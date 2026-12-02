@@ -32,7 +32,12 @@ if [ "$(cat "$STAMP" 2>/dev/null)" = "$fp" ] && compgen -G "$D/650-uki.pcrlock.d
   echo "boot loader, UKIs and add-ons unchanged since the last prediction"
 else
   mkdir -p "$D"/610-boot-loader-code.pcrlock.d "$D"/650-uki.pcrlock.d
-  rm -f "$D"/610-boot-loader-code.pcrlock.d/*.pcrlock "$D"/650-uki.pcrlock.d/*.pcrlock
+  # The boot loaders are small and measured again; the UKIs (each with its initramfs) only
+  # when new: a UKI is never changed in place (an update writes a new file), so its record
+  # stays valid while its file (size, modification time) is the same.
+  rm -f "$D"/610-boot-loader-code.pcrlock.d/*.pcrlock
+  UKISTAMPS=$D/.tungsten-uki-stamps
+  mkdir -p "$UKISTAMPS"
   rm -rf "$D"/660-uki.pcrlock.d   # from older versions
   rm -rf "$D"/655-addon-*.pcrlock.d "$D"/655-addon-*.pcrlock
 
@@ -57,6 +62,7 @@ else
   confirmed=$(cat /var/lib/tungsten/pcrlock-confirmed 2>/dev/null || true)
   # shellcheck disable=SC1091
   booted=$(. /usr/lib/os-release; echo "${IMAGE_VERSION:-}")
+  declare -A keep=()
   for uki in "${ukis[@]}"; do
     name=$(basename "$uki" .efi); name=${name%%+*}   # drop the boot-counting suffix
     ver=${name#tungsten_}
@@ -65,10 +71,24 @@ else
       echo "leaving out $name: older than the confirmed version $confirmed"
       continue
     fi
+    keep[$name]=1
+    rec=$D/650-uki.pcrlock.d/$name.pcrlock
+    stamp=$(stat -c '%s %Y' -- "$uki")
+    if [ -s "$rec" ] && [ "$(cat "$UKISTAMPS/$name" 2>/dev/null)" = "$stamp" ]; then
+      echo "$name: unchanged, record kept"
+      continue
+    fi
     # lock-uki records both the UKI's PE hash (PCR 4) and its sections (PCR 11); a
     # separate lock-pe would count the PE hash twice. Numbered before the add-ons,
     # which systemd-stub loads (and the firmware measures into PCR 4) after the UKI.
-    "$PCRLOCK" lock-uki "$uki" --pcrlock="$D/650-uki.pcrlock.d/$name.pcrlock"
+    "$PCRLOCK" lock-uki "$uki" --pcrlock="$rec"
+    echo "$stamp" > "$UKISTAMPS/$name"
+  done
+  # Records of UKIs that are gone (replaced by an update) or left out (older than the
+  # confirmed version) leave the policy.
+  for rec in "$D"/650-uki.pcrlock.d/*.pcrlock; do
+    name=$(basename "$rec" .pcrlock)
+    [ -n "${keep[$name]:-}" ] || { rm -f "$rec" "$UKISTAMPS/$name"; echo "$name: record removed"; }
   done
 
   # UKI add-ons (PCR 4): systemd-stub loads the global ones (loader/addons) with every
