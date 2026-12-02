@@ -92,6 +92,7 @@ PACKAGES=(
 
   # Tools
   less git jq fastfetch tmux helix rsync unzip zip arch-repro-status nano neovim
+  efibootmgr  # firmware boot entries (run0 efibootmgr)
   gum  # first-boot wizard (/usr/lib/tungsten/firstboot-users)
   librsvg  # rsvg-convert renders the boot splash layers at build time
 )
