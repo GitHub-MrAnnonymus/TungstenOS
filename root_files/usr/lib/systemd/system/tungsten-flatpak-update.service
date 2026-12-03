@@ -1,6 +1,7 @@
 # Keeps system-wide Flatpak apps and runtimes patched (there is no other updater for them).
 # flatpak-update records which apps changed and the permissions they gained or lost, for
-# Tungsten Guard (/run/tungsten-guard/flatpak-updates.json).
+# Tungsten Guard (/run/tungsten-guard/flatpak-updates.json). App updates that add permissions
+# are held back until allowed (tungsten-flatpak-hold).
 [Unit]
 Description=Update Flatpak apps and runtimes
 Wants=network-online.target
@@ -11,3 +12,23 @@ Type=oneshot
 ExecStart=/usr/lib/tungsten/flatpak-update
 # No writable executable memory: shell scripts and system tools need none.
 MemoryDenyWriteExecute=yes
+# Sandbox: writes only the system installation, its own records and the widget's copy.
+# Keeps root's capabilities and namespaces: Flatpak runs its triggers (desktop database,
+# icon cache) in bubblewrap, which needs mount namespaces, so no RestrictNamespaces= or
+# system call filter.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/flatpak /var/lib/tungsten /run/tungsten-guard -/var/cache/flatpak
+ProtectHome=yes
+PrivateTmp=yes
+CacheDirectory=tungsten-flatpak
+Environment=XDG_CACHE_HOME=/var/cache/tungsten-flatpak
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

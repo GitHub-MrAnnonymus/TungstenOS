@@ -11,6 +11,32 @@ RemainAfterExit=yes
 ExecStart=/usr/lib/tungsten/sysupdate-channel
 # No writable executable memory: shell scripts and system tools need none.
 MemoryDenyWriteExecute=yes
+# Sandbox: reads /etc/tungsten/channel and the image's transfer files, writes only
+# /run/sysupdate.d (kept after the unit stops: systemd-sysupdate reads it).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RuntimeDirectory=sysupdate.d
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+ProtectClock=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+UMask=0022
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=sysinit.target

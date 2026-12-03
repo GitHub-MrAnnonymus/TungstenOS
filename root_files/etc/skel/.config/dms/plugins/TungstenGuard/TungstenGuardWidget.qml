@@ -156,7 +156,7 @@ PluginComponent {
         const out = [];
         for (const run of flatpakHistory)
             for (const a of (run.apps ?? []))
-                if ((a.added ?? []).length > 0)
+                if ((a.added ?? []).length > 0 && !a.approved)
                     out.push({key: "fpperm:" + run.time + ":" + a.id, name: a.name, added: a.added,
                               removed: a.removed ?? [], time: run.time});
         return out;
@@ -164,6 +164,35 @@ PluginComponent {
     readonly property bool flatpakPermWarn: flatpakPermGains.some(g => !isDismissed(g.key))
     // Shown until dismissed; a dismissed one is gone for good.
     readonly property var flatpakPermShown: flatpakPermGains.filter(g => !isDismissed(g.key))
+    // App updates held back because they add permissions (/run/tungsten-guard/flatpak-held.json,
+    // written by flatpak-update as root). Allowing one asks for the administrator
+    // (run0 tungsten-flatpak-hold allow), so code running as the user cannot allow it.
+    property var flatpakHeld: []
+    readonly property bool flatpakHeldWarn: flatpakHeld.length > 0
+
+    function onFlatpakHeld(text) {
+        let h;
+        try {
+            h = JSON.parse(text);
+        } catch (e) {
+            return;
+        }
+        root.flatpakHeld = Array.isArray(h?.apps) ? h.apps : [];
+        // Once per held update (app and version); security news, so also while the popout is open.
+        const key = root.flatpakHeld.map(a => a.id + "@" + a.to).join(",");
+        if (key && key !== loadState("notifiedHeld", "")) {
+            saveState("notifiedHeld", key);
+            const a = root.flatpakHeld[0];
+            const n = root.flatpakHeld.length;
+            notify(n === 1 ? a.name + " wants new permissions" : n + " Flatpak updates want new permissions",
+                   (n === 1 ? a.added.join("\n") + "\n" : root.namesText(root.flatpakHeld.map(x => x.name), 3) + ". ")
+                   + "The update waits until you allow it in Tungsten Guard.", "critical");
+        }
+    }
+
+    function flatpakAllow(id) {
+        Quickshell.execDetached(["run0", "tungsten-flatpak-hold", "allow", id]);
+    }
 
     function namesText(names, max) {
         if (names.length <= max)
@@ -213,7 +242,7 @@ PluginComponent {
             notifyUpdate("Flatpak update failed", "journalctl -u tungsten-flatpak-update", "critical");
         // Security news: also while the popout is open.
         for (const a of apps)
-            if ((a.added ?? []).length > 0)
+            if ((a.added ?? []).length > 0 && !a.approved)
                 notify(a.name + " gained permissions", a.added.join("\n")
                        + "\nReview them in Tungsten Guard; Flatseal or flatpak override can take them back.", "critical");
     }
@@ -259,7 +288,7 @@ PluginComponent {
     readonly property string logKey: "logseal:off"
     readonly property bool logWarn: hw !== null && hw?.log_sealed === false && !isDismissed(logKey)
     readonly property bool hwProblem: sbWarn || diskWarn || verifyWarn || sbdbWarn || logWarn || persistWarn
-                                      || flatpakPermWarn
+                                      || flatpakPermWarn || flatpakHeldWarn
     readonly property var history: blocked.filter(e => e.time > clearedTime)
     // Blocked programs within the last day keep the shield on alert, until cleared.
     readonly property bool recentBlock: history.length > 0 && (Date.now() / 1000 - history[0].time) < 86400
@@ -550,6 +579,14 @@ PluginComponent {
         printErrors: false
         onFileChanged: reload()
         onLoaded: root.onFlatpakHistory(text())
+    }
+
+    FileView {
+        path: root.dir + "/flatpak-held.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.onFlatpakHeld(text())
     }
 
     FileView {
@@ -876,6 +913,7 @@ PluginComponent {
                         detail: root.flatpakUpdating ? "Updating apps and runtimes…"
                               : root.flatpakUpdateError ? "Update failed: " + root.flatpakUpdateError
                               : root.flatpakCount > 0 ? root.namesText(root.flatpakNames, 3) + " · installed automatically once a day"
+                                    + (root.flatpakHeld.length > 0 ? ", except those waiting for you below" : "")
                               : root.flatpakLastText
 
                         DButton {
@@ -884,6 +922,26 @@ PluginComponent {
                             text: root.flatpakUpdating ? "Updating" : root.flatpakUpdateError ? "Retry" : "Update"
                             iconName: root.flatpakUpdating ? "downloading" : "download"
                             onClicked: root.updateFlatpaks()
+                        }
+                    }
+
+                    // Updates that add permissions: held back until allowed.
+                    Repeater {
+                        model: root.flatpakHeld
+                        delegate: Tile {
+                            required property var modelData
+                            icon: "front_hand"
+                            tint: Theme.warning
+                            title: modelData.name + " " + modelData.to + " wants new permissions"
+                            detail: (modelData.added ?? []).join(", ")
+                                    + ((modelData.removed ?? []).length > 0 ? " · drops: " + modelData.removed.join(", ") : "")
+                                    + " · not installed until you allow it"
+
+                            DButton {
+                                text: "Allow"
+                                iconName: "done"
+                                onClicked: root.flatpakAllow(modelData.id)
+                            }
                         }
                     }
 

@@ -1,11 +1,25 @@
 #!/usr/bin/python3 -I
 """Updates the system-wide Flatpak apps and runtimes (tungsten-flatpak-update.service) and
 records what changed for Tungsten Guard: which apps were updated, from which version to
-which, and the permissions each one gained or lost. flatpak update --noninteractive
-accepts new permissions without asking, so this record is the only place they show up.
+which, and the permissions each one gained or lost.
 
-History: /var/lib/tungsten/flatpak-updates.json (the last 20 runs that changed something),
-copied to /run/tungsten-guard/flatpak-updates.json, which the Dux Shell widget reads.
+An app update that adds permissions is held back until the administrator allows it
+(run0 tungsten-flatpak-hold allow <app>, or Tungsten Guard's Allow button): flatpak
+update --noninteractive would accept them without asking. The new permissions are read
+from the update's metadata before anything is installed. New environment variables and
+persistent directories (inside the app's own ~/.var/app) do not hold an update back.
+Updates made by hand (Bazaar, flatpak update) are the user's own decision and not held.
+
+  flatpak-update                  update everything that is not held back
+  flatpak-update --check          only find the held-back updates (guard-check, hourly)
+  flatpak-update --approve <app>  allow the new permissions of <app>'s held update
+                                  (tungsten-flatpak-hold allow, as root)
+
+Files:
+  /var/lib/tungsten/flatpak-updates.json   the last 20 runs that changed something,
+                                           copied to /run/tungsten-guard for the widget
+  /run/tungsten-guard/flatpak-held.json    the updates held back, with their new permissions
+  /var/lib/tungsten/flatpak-approved.json  allowed permissions, until the update is installed
 """
 import json
 import os
@@ -16,68 +30,174 @@ import time
 
 HISTORY = "/var/lib/tungsten/flatpak-updates.json"
 RUN_COPY = "/run/tungsten-guard/flatpak-updates.json"
+HELD = "/run/tungsten-guard/flatpak-held.json"
+APPROVED = "/var/lib/tungsten/flatpak-approved.json"
 KEEP = 20
+
+# Metadata sections that grant something, and how their entries are shown.
+SECTIONS = {"Context": "", "USB Devices": "usb ", "Session Bus Policy": "session bus",
+            "System Bus Policy": "system bus", "Environment": "environment"}
 
 
 def flatpak(*args):
-    return subprocess.run(["flatpak", *args], capture_output=True, text=True).stdout
+    return subprocess.run(["flatpak", *args], capture_output=True, text=True)
 
 
 def installed(kind):
     """{id//branch: (name, version, commit)} of the system installation's apps or runtimes."""
     out = {}
     for line in flatpak("list", "--system", "--" + kind,
-                        "--columns=application,name,branch,version,active").splitlines():
+                        "--columns=application,name,branch,version,active").stdout.splitlines():
         f = line.split("\t")
         if len(f) >= 5:
             out[f[0] + "//" + f[2]] = (f[1], f[3], f[4])
     return out
 
 
-def permissions(ref):
-    """The app's permissions as a set of readable items, from its metadata keyfile:
+def parse_permissions(metadata):
+    """The permissions in an app's metadata keyfile as a set of readable items:
     "filesystems: home", "session bus: org.example.Service (talk)", ..."""
-    items, section = set(), ""
-    labels = {"Context": "", "Session Bus Policy": "session bus", "System Bus Policy": "system bus",
-              "Environment": "environment"}
-    for line in flatpak("info", "--system", "--show-permissions", ref).splitlines():
+    items, section = set(), None
+    for line in metadata.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("[") and line.endswith("]"):
             section = line[1:-1]
             continue
+        if section not in SECTIONS:
+            continue
         key, sep, value = line.partition("=")
         if not sep:
             continue
-        label = labels.get(section, section)
-        if section == "Context":
+        if section in ("Context", "USB Devices"):
             for v in filter(None, value.split(";")):
-                items.add(f"{key}: {v}")
+                items.add(f"{SECTIONS[section]}{key}: {v}")
         elif section == "Environment":
             items.add(f"environment: {key}={value}")
         else:
-            items.add(f"{label}: {key} ({value})")
+            items.add(f"{SECTIONS[section]}: {key} ({value})")
     return items
 
 
-def write_json(path, data):
+def permissions(ref):
+    """The installed app's permissions (None if they cannot be read)."""
+    r = flatpak("info", "--system", "--show-metadata", ref)
+    return parse_permissions(r.stdout) if r.returncode == 0 else None
+
+
+def needs_approval(item):
+    return not item.startswith(("environment: ", "persistent: "))
+
+
+def write_json(path, data, mode=0o644):
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".flatpak-updates.")
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".flatpak.")
     with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=1)
-    os.chmod(tmp, 0o644)
+    os.chmod(tmp, mode)
     os.replace(tmp, path)
 
 
-def main():
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def pending():
+    """The available updates: (all refs, [app updates]), or None if the remote cannot be read.
+    Each app update: {ref, id, origin, name, to}."""
+    r = flatpak("remote-ls", "--system", "--updates", "--columns=ref,origin,name,version")
+    if r.returncode != 0:
+        print("cannot list the available updates:", r.stderr.strip(), file=sys.stderr)
+        return None
+    refs, apps = [], []
+    for line in r.stdout.splitlines():
+        f = line.split("\t")
+        if len(f) < 4 or not f[0]:
+            continue
+        refs.append(f[0])
+        if f[0].startswith("app/"):
+            apps.append({"ref": f[0], "id": f[0].split("/")[1], "origin": f[1],
+                         "name": f[2], "to": f[3]})
+    return refs, apps
+
+
+def find_held(apps, approved):
+    """The app updates that add permissions not yet allowed, with what they add and drop."""
+    current = installed("app")
+    held = []
+    for a in apps:
+        branch = a["ref"].split("/")[3] if a["ref"].count("/") == 3 else ""
+        old = permissions(a["ref"])
+        r = flatpak("remote-info", "--system", "--show-metadata", a["origin"], a["ref"])
+        if old is None or r.returncode != 0:
+            # Not known: not installed this time, and not shown as held either.
+            print(f"cannot read the permissions of {a['ref']}; trying again next time", file=sys.stderr)
+            held.append(dict(a, unreadable=True))
+            continue
+        new = parse_permissions(r.stdout)
+        added = {p for p in new - old if needs_approval(p)}
+        if added - set(approved.get(a["id"], [])):
+            held.append(dict(a, added=sorted(added), removed=sorted(old - new),
+                             **{"from": current.get(a["id"] + "//" + branch, ("", "", ""))[1]}))
+    return held
+
+
+def write_held(held):
+    shown = [{k: h.get(k) for k in ("id", "name", "from", "to", "added", "removed")}
+             for h in held if not h.get("unreadable")]
+    write_json(HELD, {"checked": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "apps": shown})
+
+
+def check():
+    p = pending()
+    if p is None:
+        return 1
+    write_held(find_held(p[1], read_json(APPROVED, {})))
+    return 0
+
+
+def approve(app):
+    for h in read_json(HELD, {}).get("apps", []):
+        if h.get("id") == app:
+            approved = read_json(APPROVED, {})
+            approved[app] = sorted(set(approved.get(app, [])) | set(h.get("added", [])))
+            write_json(APPROVED, approved)
+            print(f"{h.get('name') or app}: allowed " + ", ".join(h.get("added", [])))
+            return 0
+    print(f"{app} has no update held back", file=sys.stderr)
+    return 1
+
+
+def update():
+    approved = read_json(APPROVED, {})
+    p = pending()
+    if p is None:
+        refs, held = [], []
+        returncode = 1
+    else:
+        refs, apps = p
+        # Allowed permissions of an update that is no longer offered are of no use.
+        approved = {k: v for k, v in approved.items() if k in {a["id"] for a in apps}}
+        held = find_held(apps, approved)
+        write_held(held)
+        skip = {h["ref"] for h in held}
+        refs = [r for r in refs if r not in skip]
+        returncode = 0
+
     apps_before = installed("app")
-    perms_before = {ref: permissions(ref) for ref in apps_before}
+    perms_before = {ref: permissions(ref) or set() for ref in apps_before}
     runtimes_before = installed("runtime")
 
-    update = subprocess.run(["flatpak", "update", "--system", "--noninteractive", "--assumeyes"])
-    subprocess.run(["flatpak", "uninstall", "--system", "--unused", "--noninteractive", "--assumeyes"])
+    if refs:
+        returncode = subprocess.run(["flatpak", "update", "--system", "--noninteractive",
+                                     "--assumeyes", *refs]).returncode
+        subprocess.run(["flatpak", "uninstall", "--system", "--unused", "--noninteractive", "--assumeyes"])
 
     apps_after = installed("app")
     runtimes_after = installed("runtime")
@@ -86,29 +206,44 @@ def main():
         old = apps_before.get(ref)
         if old is None or old[2] == commit:
             continue
-        perms = permissions(ref)
+        app_id = ref.split("//")[0]
+        perms = permissions(ref) or set()
         changed.append({
-            "id": ref.split("//")[0], "name": name or ref.split("//")[0],
+            "id": app_id, "name": name or app_id,
             "from": old[1], "to": version,
             "added": sorted(perms - perms_before.get(ref, set())),
             "removed": sorted(perms_before.get(ref, set()) - perms),
+            "approved": app_id in approved,
         })
+        approved.pop(app_id, None)   # used up: the next update asks again
+    if os.path.exists(APPROVED):
+        write_json(APPROVED, approved)
     runtimes = sum(1 for ref, r in runtimes_after.items()
                    if ref in runtimes_before and runtimes_before[ref][2] != r[2])
 
-    try:
-        with open(HISTORY) as f:
-            history = json.load(f)
-    except (OSError, ValueError):
+    history = read_json(HISTORY, [])
+    if not isinstance(history, list):
         history = []
-    if changed or runtimes or update.returncode != 0:
+    if changed or runtimes or returncode != 0:
         history.insert(0, {"time": int(time.time()), "apps": changed, "runtimes": runtimes,
-                           "failed": update.returncode != 0})
+                           "failed": returncode != 0})
         history = history[:KEEP]
         write_json(HISTORY, history)
     if history or os.path.exists(HISTORY):
         write_json(RUN_COPY, history)
-    return update.returncode
+    return returncode
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["--check"]:
+        return check()
+    if len(args) == 2 and args[0] == "--approve":
+        return approve(args[1])
+    if not args:
+        return update()
+    print(__doc__.split("\n\n")[2], file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

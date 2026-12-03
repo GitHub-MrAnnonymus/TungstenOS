@@ -22,6 +22,9 @@ channel=$(cat /etc/tungsten/channel 2>/dev/null || echo stable)   # tungsten-cha
 flatpak_names=$(flatpak remote-ls --system --updates --columns=name 2>/dev/null |
   jq -Rsc 'split("\n") | map(select(length > 0)) | unique') || flatpak_names='[]'
 flatpaks=$(jq length <<<"$flatpak_names")
+# Of those, the app updates that add permissions: held back until allowed
+# (/run/tungsten-guard/flatpak-held.json, tungsten-flatpak-hold).
+/usr/lib/tungsten/flatpak-update --check || :
 if [ -f /var/lib/tungsten/flatpak-updates.json ] && [ ! -f "$DIR/flatpak-updates.json" ]; then
   install -m 0644 /var/lib/tungsten/flatpak-updates.json "$DIR/flatpak-updates.json"
 fi
