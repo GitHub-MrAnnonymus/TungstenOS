@@ -9,6 +9,11 @@ export QV4_FORCE_INTERPRETER=1
 # Java (AWT/Swing: Ghidra, JetBrains tools) draws empty white windows under a window manager
 # that does not reparent, as Hyprland.
 export _JAVA_AWT_WM_NONREPARENTING=1
+# Flatpak apps that run programs they download themselves (a Java runtime, language servers):
+# the home is noexec, so their data folder moves to an exec directory at the next login
+# (/usr/lib/tungsten/exec-apps; Prism Launcher and VSCodium have one already). App IDs,
+# separated by spaces; app:folder moves another folder of ~/.var/app/<app> than data.
+#export TUNGSTEN_EXEC_APPS="org.example.App com.example.Other:cache"
 export HYPRCURSOR_THEME="default"
 export XCURSOR_THEME="default"
 export HYPRCURSOR_SIZE=30

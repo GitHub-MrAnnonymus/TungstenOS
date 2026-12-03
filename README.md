@@ -228,6 +228,8 @@ flatpak install flathub <application>
 
 Per-user (`--user`) Flatpak installations cannot run, because the root partition and home directories do not allow execution.
 
+Flatpak apps that download and run their own programs (a Java runtime, language servers) cannot run them from their data in the home either. Prism Launcher and VSCodium keep theirs in `/var/lib/tungsten-apps`, which is mounted exec and where only Flatpak apps may execute. Other apps get the same by listing them in `~/.config/uwsm/env`: `export TUNGSTEN_EXEC_APPS="org.example.App"` (separated by spaces; `org.example.App:cache` moves the app's `cache` folder instead of `data`). At the next login the folder moves there, the app gets access to it, and the old folder stays as `<folder>.before-exec` until you delete it. Tungsten Guard reports the new override as a changed startup entry.
+
 Flathub is limited to apps whose publisher Flathub has verified. `tungsten-unverified-flatpaks enable` lifts that for the whole system (it asks for an administrator password), and `disable` restores it; the choice survives image updates.
 
 On some laptops (seen on Tiger Lake) the built-in screen blinks whenever the GPU's display audio powers up: during the boot splash and when the login screen and each session start. `run0 tungsten-display-audio off` turns HDMI/DP audio off for that machine (from the next boot; laptop speakers, headphones, USB and Bluetooth audio keep working), `on` brings it back.

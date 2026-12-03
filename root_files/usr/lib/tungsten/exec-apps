@@ -1,0 +1,95 @@
+#!/bin/bash
+# Flatpak apps that run programs they download themselves (Java runtimes, language servers,
+# game libraries) cannot do that from the home, which is noexec. For each app listed in
+# TUNGSTEN_EXEC_APPS (set in ~/.config/uwsm/env), its data folder moves to
+# /var/lib/tungsten-apps/<uid>/<app id>, which is mounted exec and where SELinux lets only
+# Flatpak apps execute (flatpak_exec_data_t), as for Prism Launcher and VSCodium by default.
+#
+#   export TUNGSTEN_EXEC_APPS="org.example.App com.example.Other:cache"
+#
+# Entries are separated by spaces or commas. ":<folder>" picks the folder in the app's
+# Flatpak home (~/.var/app/<id>) that moves; the default is "data". At every login
+# (tungsten-exec-apps.service) the folder becomes a link to the exec directory, the app gets
+# access to that directory (a user override, which Tungsten Guard reports as a changed
+# startup entry), and what was in the folder is copied over by the app's own sandbox.
+# The old folder stays next to it as <folder>.before-exec until you delete it.
+# Taking an app off the list changes nothing; flatpak override --user --reset <id> and
+# removing the link undo it.
+set -uo pipefail
+uid=$(id -u)
+base=/var/lib/tungsten-apps/$uid
+confdir=${XDG_RUNTIME_DIR:?}/user-tmpfiles.d
+conf=$confdir/tungsten-exec-apps.conf
+
+declare -a ids=() links=() migrate=()
+for e in ${TUNGSTEN_EXEC_APPS//,/ }; do
+  id=${e%%:*} sub=data
+  [[ $e == *:* ]] && sub=${e#*:}
+  if ! [[ $id =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$ ]]; then
+    echo "skipped '$e': not an application ID" >&2; continue
+  fi
+  if ! [[ $sub =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$ ]]; then
+    echo "skipped '$e': the folder must be a path inside ~/.var/app/$id" >&2; continue
+  fi
+  link=$HOME/.var/app/$id/$sub target=$base/$id
+  if [ -L "$link" ]; then
+    if [ "$(readlink -- "$link")" = "$target" ]; then
+      ids+=("$id") links+=("$link") migrate+=(no)
+    else
+      echo "skipped $id: $link already links elsewhere" >&2
+    fi
+    continue
+  fi
+  m=no
+  if [ -d "$link" ]; then
+    if rmdir -- "$link" 2>/dev/null; then :
+    elif [ -e "$link.before-exec" ]; then
+      echo "skipped $id: $link.before-exec is in the way (left from an earlier move?)" >&2; continue
+    else
+      mv -- "$link" "$link.before-exec" || continue
+      m=yes
+    fi
+  elif [ -e "$link" ]; then
+    echo "skipped $id: $link is not a folder" >&2; continue
+  fi
+  mkdir -p -- "$(dirname -- "$link")"
+  ids+=("$id") links+=("$link") migrate+=("$m")
+done
+
+# The exec directories can only be created by the user's systemd-tmpfiles (SELinux): a
+# configuration for this session only, then a new run.
+mkdir -p -- "$confdir"
+tmp=$(mktemp "$confdir/.exec-apps.XXXXXX")
+{
+  echo "# Generated from TUNGSTEN_EXEC_APPS by tungsten-exec-apps.service."
+  for i in "${!ids[@]}"; do
+    printf 'd %s 0700 - - -\n' "$base/${ids[$i]}"
+    printf 'L %s - - - - %s\n' "${links[$i]}" "$base/${ids[$i]}"
+  done
+} > "$tmp"
+mv -f -- "$tmp" "$conf"
+[ ${#ids[@]} -gt 0 ] || exit 0
+systemctl --user restart systemd-tmpfiles-setup.service ||
+  echo "systemd-tmpfiles failed: journalctl --user -u systemd-tmpfiles-setup" >&2
+
+for i in "${!ids[@]}"; do
+  id=${ids[$i]} link=${links[$i]} target=$base/${ids[$i]}
+  if [ ! -d "$target" ] || [ "$(readlink -- "$link")" != "$target" ]; then
+    echo "$id: $target or the link to it was not created" >&2
+    # Put the old folder back rather than leave the app without its data.
+    if [ "${migrate[$i]}" = yes ] && [ ! -e "$link" ]; then mv -- "$link.before-exec" "$link"; fi
+    continue
+  fi
+  flatpak override --user --show "$id" 2>/dev/null | grep -q -- "$target" ||
+    flatpak override --user --filesystem="$target" "$id"
+  [ "${migrate[$i]}" = yes ] || continue
+  # Copied by the app's sandbox: only Flatpak apps may write to the exec directory.
+  if flatpak info "$id" >/dev/null 2>&1 &&
+     flatpak run --command=cp "$id" -a -- "$link.before-exec/." "$target/"; then
+    notify-send --app-name="Tungsten Guard" --icon=tungsten-guard "$id can now run its own programs" \
+      "Its ${link#"$HOME/.var/app/$id/"} folder moved to $target. The old copy stays in $link.before-exec until you delete it."
+  else
+    echo "$id: copying $link.before-exec failed; it is back in place" >&2
+    rm -f -- "$link" && mv -- "$link.before-exec" "$link"
+  fi
+done

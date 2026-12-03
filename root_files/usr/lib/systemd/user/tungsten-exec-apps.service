@@ -1,0 +1,14 @@
+# Flatpak apps listed in TUNGSTEN_EXEC_APPS (~/.config/uwsm/env) keep their data where they
+# may run the programs they download (/usr/lib/tungsten/exec-apps). After uwsm has put the
+# session environment into the user manager (graphical-session-pre.target).
+[Unit]
+Description=Exec directories for the Flatpak apps in TUNGSTEN_EXEC_APPS
+After=graphical-session-pre.target
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tungsten/exec-apps
+
+[Install]
+WantedBy=graphical-session.target

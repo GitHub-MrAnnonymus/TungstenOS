@@ -230,8 +230,9 @@ systemctl disable systemd-timesyncd.service
 systemctl mask systemd-firstboot.service
 # Locks the keyrings while a session is locked; XDG folders in the sidebar; user tmpfiles
 # (Steam's data directory, tungsten-steam.conf), which the image's presets leave disabled;
-# Dux Search's index service (file search in the Dux Shell launcher).
-systemctl --global enable tungsten-keyring-lock.service tungsten-user-folders.service \
+# Dux Search's index service (file search in the Dux Shell launcher); exec directories for the
+# Flatpak apps in TUNGSTEN_EXEC_APPS (/usr/lib/tungsten/exec-apps).
+systemctl --global enable tungsten-keyring-lock.service tungsten-user-folders.service tungsten-exec-apps.service \
   systemd-tmpfiles-setup.service systemd-tmpfiles-clean.timer dsearch.service
 # See /etc/systemd/logind.conf
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
