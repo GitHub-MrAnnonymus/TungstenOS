@@ -8,7 +8,11 @@ ConditionUser=!@system
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/tungsten/exec-apps
+ExecStart=/usr/lib/tungsten/exec-apps prepare
+# Started by the user manager, systemd-tmpfiles runs in its own SELinux domain, the only
+# one that may create the exec directories.
+ExecStart=/usr/bin/systemd-tmpfiles --user --create %t/tungsten-exec-apps.conf
+ExecStart=/usr/lib/tungsten/exec-apps finish
 
 [Install]
 WantedBy=graphical-session.target

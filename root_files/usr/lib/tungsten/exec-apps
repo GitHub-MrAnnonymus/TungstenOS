@@ -15,14 +15,22 @@
 # The old folder stays next to it as <folder>.before-exec until you delete it.
 # Taking an app off the list changes nothing; flatpak override --user --reset <id> and
 # removing the link undo it.
+#
+# Run by tungsten-exec-apps.service in two steps around systemd-tmpfiles, which alone may
+# create the exec directories (SELinux: user_systemd_tmpfiles_t):
+#   exec-apps prepare   moves the folders aside, writes $XDG_RUNTIME_DIR/tungsten-exec-apps.conf
+#   systemd-tmpfiles --user --create $XDG_RUNTIME_DIR/tungsten-exec-apps.conf
+#   exec-apps finish    adds the overrides and copies the old content
 set -uo pipefail
 uid=$(id -u)
 base=/var/lib/tungsten-apps/$uid
-confdir=${XDG_RUNTIME_DIR:?}/user-tmpfiles.d
-conf=$confdir/tungsten-exec-apps.conf
+conf=${XDG_RUNTIME_DIR:?}/tungsten-exec-apps.conf
+state=$XDG_RUNTIME_DIR/tungsten-exec-apps.state
 
+prepare() {
 declare -a ids=() links=() migrate=()
-for e in ${TUNGSTEN_EXEC_APPS//,/ }; do
+apps=${TUNGSTEN_EXEC_APPS:-}
+for e in ${apps//,/ }; do
   id=${e%%:*} sub=data
   [[ $e == *:* ]] && sub=${e#*:}
   if ! [[ $id =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$ ]]; then
@@ -56,33 +64,33 @@ for e in ${TUNGSTEN_EXEC_APPS//,/ }; do
   ids+=("$id") links+=("$link") migrate+=("$m")
 done
 
-# The exec directories can only be created by the user's systemd-tmpfiles (SELinux): a
-# configuration for this session only, then a new run.
-mkdir -p -- "$confdir"
-tmp=$(mktemp "$confdir/.exec-apps.XXXXXX")
+# For systemd-tmpfiles (the next step of the unit), and what finish needs.
 {
   echo "# Generated from TUNGSTEN_EXEC_APPS by tungsten-exec-apps.service."
   for i in "${!ids[@]}"; do
     printf 'd %s 0700 - - -\n' "$base/${ids[$i]}"
     printf 'L %s - - - - %s\n' "${links[$i]}" "$base/${ids[$i]}"
   done
-} > "$tmp"
-mv -f -- "$tmp" "$conf"
-[ ${#ids[@]} -gt 0 ] || exit 0
-systemctl --user restart systemd-tmpfiles-setup.service ||
-  echo "systemd-tmpfiles failed: journalctl --user -u systemd-tmpfiles-setup" >&2
-
+} > "$conf.tmp" && mv -f -- "$conf.tmp" "$conf"
 for i in "${!ids[@]}"; do
-  id=${ids[$i]} link=${links[$i]} target=$base/${ids[$i]}
+  printf '%s\t%s\t%s\n' "${ids[$i]}" "${links[$i]}" "${migrate[$i]}"
+done > "$state.tmp" && mv -f -- "$state.tmp" "$state"
+}
+
+finish() {
+[ -s "$state" ] || return 0
+# On descriptor 3: flatpak run would read the list from standard input.
+while IFS=$'\t' read -r -u 3 id link m; do
+  target=$base/$id
   if [ ! -d "$target" ] || [ "$(readlink -- "$link")" != "$target" ]; then
     echo "$id: $target or the link to it was not created" >&2
     # Put the old folder back rather than leave the app without its data.
-    if [ "${migrate[$i]}" = yes ] && [ ! -e "$link" ]; then mv -- "$link.before-exec" "$link"; fi
+    if [ "$m" = yes ] && [ ! -e "$link" ]; then mv -- "$link.before-exec" "$link"; fi
     continue
   fi
   flatpak override --user --show "$id" 2>/dev/null | grep -q -- "$target" ||
     flatpak override --user --filesystem="$target" "$id"
-  [ "${migrate[$i]}" = yes ] || continue
+  [ "$m" = yes ] || continue
   # Copied by the app's sandbox: only Flatpak apps may write to the exec directory.
   if flatpak info "$id" >/dev/null 2>&1 &&
      flatpak run --command=cp "$id" -a -- "$link.before-exec/." "$target/"; then
@@ -92,4 +100,12 @@ for i in "${!ids[@]}"; do
     echo "$id: copying $link.before-exec failed; it is back in place" >&2
     rm -f -- "$link" && mv -- "$link.before-exec" "$link"
   fi
-done
+done 3< "$state"
+rm -f -- "$state"
+}
+
+case ${1:-} in
+  prepare) prepare ;;
+  finish) finish ;;
+  *) echo "usage: $0 prepare|finish (run by tungsten-exec-apps.service)" >&2; exit 2 ;;
+esac
