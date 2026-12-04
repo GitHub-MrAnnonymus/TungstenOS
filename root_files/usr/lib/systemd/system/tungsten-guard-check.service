@@ -20,6 +20,8 @@ ProtectHome=read-only
 PrivateTmp=yes
 CacheDirectory=tungsten-guard
 Environment=XDG_CACHE_HOME=/var/cache/tungsten-guard
+# No dconf: fwupdmgr (fwupd_t) would try to create its cache there; nothing here reads settings.
+Environment=GSETTINGS_BACKEND=memory
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

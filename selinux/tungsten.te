@@ -1959,3 +1959,12 @@ optional_policy(`
 	# Trivalent tries the system log (/dev/log); the browser does not write to the journal.
 	dontaudit chromium_t syslogd_runtime_t:dir search;
 ')
+optional_policy(`
+	gen_require(`
+		type bootloader_t;
+	')
+	# bootctl status (guard-check) reads /proc/1/environ to tell whether it runs in a
+	# container; reading it works without these.
+	dontaudit bootloader_t self:capability sys_ptrace;
+	dontaudit bootloader_t self:capability2 perfmon;
+')
