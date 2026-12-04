@@ -117,8 +117,9 @@ def pending():
         return None
     refs, apps = [], []
     for line in r.stdout.splitlines():
-        f = line.split("\t")
-        if len(f) < 4 or not f[0]:
+        # Trailing empty columns are left out: a runtime has no version.
+        f = line.split("\t") + [""] * 3
+        if not f[0]:
             continue
         refs.append(f[0])
         if f[0].startswith("app/"):
