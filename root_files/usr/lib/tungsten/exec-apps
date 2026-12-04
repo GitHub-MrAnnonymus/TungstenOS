@@ -5,10 +5,13 @@
 # /var/lib/tungsten-apps/<uid>/<app id>, which is mounted exec and where SELinux lets only
 # Flatpak apps execute (flatpak_exec_data_t), as for Prism Launcher and VSCodium by default.
 #
-#   export TUNGSTEN_EXEC_APPS="org.example.App com.example.Other:cache"
+#   export TUNGSTEN_EXEC_APPS="org.example.App com.example.Other:cache/downloads"
 #
 # Entries are separated by spaces or commas. ":<folder>" picks the folder in the app's
-# Flatpak home (~/.var/app/<id>) that moves; the default is "data". At every login
+# Flatpak home (~/.var/app/<id>) that moves; the default is data/<the last part of the ID>
+# (data/PrismLauncher for org.prismlauncher.PrismLauncher), where most apps keep their
+# files. It must lie below data, cache or config: Flatpak refuses to start an app whose
+# data, cache or config folder itself is a link (it opens them with RESOLVE_BENEATH). At every login
 # (tungsten-exec-apps.service) the folder becomes a link to the exec directory, the app gets
 # access to that directory (a user override, which Tungsten Guard reports as a changed
 # startup entry), and what was in the folder is copied over by the app's own sandbox.
@@ -31,14 +34,21 @@ prepare() {
 declare -a ids=() links=() migrate=()
 apps=${TUNGSTEN_EXEC_APPS:-}
 for e in ${apps//,/ }; do
-  id=${e%%:*} sub=data
+  id=${e%%:*} sub=data/${id##*.}
   [[ $e == *:* ]] && sub=${e#*:}
   if ! [[ $id =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$ ]]; then
     echo "skipped '$e': not an application ID" >&2; continue
   fi
-  if ! [[ $sub =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$ ]]; then
-    echo "skipped '$e': the folder must be a path inside ~/.var/app/$id" >&2; continue
+  if ! [[ $sub =~ ^(data|cache|config)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$ ]]; then
+    echo "skipped '$e': the folder must lie below data, cache or config of ~/.var/app/$id" >&2; continue
   fi
+  # A whole data, cache or config folder linked by an earlier version (the app could not
+  # start, so nothing was written through it): a plain folder again.
+  for top in data cache config; do
+    if [ "$(readlink -- "$HOME/.var/app/$id/$top")" = "$base/$id" ]; then
+      rm -f -- "$HOME/.var/app/$id/$top" && mkdir -- "$HOME/.var/app/$id/$top"
+    fi
+  done
   link=$HOME/.var/app/$id/$sub target=$base/$id
   if [ -L "$link" ]; then
     if [ "$(readlink -- "$link")" = "$target" ]; then
