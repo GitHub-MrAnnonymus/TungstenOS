@@ -3,8 +3,8 @@
 
 pkgbase=linux-tungsten
 pkgver=7.3.7
-_nvver=620.73.04
-pkgrel=1
+_nvver=620.85.02
+pkgrel=2
 pkgdesc='TungstenOS kernel (Linux + selected linux-hardened patches, SELinux)'
 url='https://github.com/anthraxx/linux-hardened'
 arch=(x86_64)
@@ -33,7 +33,7 @@ sha256sums=('c4cbb90c12f90d59e49320b9ab0b5e7b7de0c15dd56ede5bc0c81ba16b30e59d'
             'SKIP'
             'SKIP')
 # From Arch's nvidia-utils PKGBUILD (updated by sync-nvidia.sh).
-_nvsha512='522401015644182271547bf4017ee9a078bb637afb4fb43e359fd9b679fead0a0d57c166a3d4ff7a8c37efaa050e378a962f3d219229e9959394d44692f91c1b'
+_nvsha512='1c0a449adc61acd6596cca4b0e743f9e4bdc2215ad5a36c007e62a9a5d43d1c3bb818fd62402ecaea15b3a4715a9eae7c89b122a076e77cab0ea7c0711f61cf8'
 
 _patchdir="$startdir/patches"
 
