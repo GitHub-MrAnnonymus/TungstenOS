@@ -12,3 +12,33 @@ src:*src/wayland/buffer/dmabuf.cpp
 src:*src/wayland/wl_proxy_safe_deref.cpp
 src:*/spa-0.2/spa/*
 src:*/pipewire-0.3/pipewire/*
+#
+# From the first diagnose run on cerberus (2026-12-05). Each exemption names a function, so
+# the checks stay on everywhere else.
+#
+# Indirect calls the check cannot type:
+# - LogManager::filterCategory calls the category filter it replaced, which is Qt's own
+#   (in libQt6Core);
+# - DropEmitter::call calls a signal stored as void(*)(void*): the type-erased copy of a
+#   void(*)(T*) taken in its constructor.
+[cfi-icall]
+fun:*LogManager14filterCategory*
+fun:*11DropEmitter4call*
+#
+# Base-to-derived casts the check rejects although nothing is accessed through them:
+# - QObject::destroyed handlers cast the dying object back to its own type only to remove
+#   the pointer from a list (marked NOLINT upstream). By then the derived destructors have
+#   run and the object's vtable is QObject's, so the check sees a "wrong" type. The two
+#   handlers the run did not reach (PwLinkGroup::onLinkRemoved, onPlayerDestroyed) are the
+#   same pattern;
+# - ObjectModel<T>::emptyInstance hands out the shared ObjectModel<void> as an
+#   ObjectModel<T>, which adds no members.
+[cfi-derived-cast]
+fun:*8Pipewire13onNodeRemoved*
+fun:*8Pipewire13onLinkRemoved*
+fun:*8Pipewire18onLinkGroupRemoved*
+fun:*10PwRegistry20onLinkGroupDestroyed*
+fun:*11PwLinkGroup13onLinkRemoved*
+fun:*12MprisWatcher17onPlayerDestroyed*
+fun:*30HyprlandToplevelMappingManager19onToplevelDestroyed*
+fun:*11ObjectModel*13emptyInstance*
