@@ -3,6 +3,16 @@
 # Drop this package once a release contains the fix.
 # It uses Qt's private API, so it must be rebuilt for every Qt minor release:
 # scripts/update/qt-rebuild.sh updates _qtver and pkgrel.
+#
+# Clang control-flow integrity (CFI), as in packages/hyprland:
+#   TUNGSTEN_CFI=trap      a failed check stops the shell
+#   TUNGSTEN_CFI=diagnose  every failed check is printed (file:line, the types) and the shell
+#                          keeps running, to find what needs an exemption (cfi-ignorelist.txt)
+#   TUNGSTEN_CFI=          GCC build without CFI (the default until the diagnose runs are clean)
+# Built with clang and ThinLTO (CFI needs LTO). Quickshell links all its modules into the one
+# binary, so the checks see every class and function it defines.
+
+: "${TUNGSTEN_CFI=}"
 
 pkgname=quickshell
 pkgver=0.3.2
@@ -39,9 +49,15 @@ makedepends=(cli11
              wayland-protocols)
 _archive="$pkgname-$pkgver"
 source=("$_archive.tar.gz::$url/archive/v$pkgver.tar.gz"
-        0001-hyprland-ipc-deleteLater-request-sockets.patch)
+        0001-hyprland-ipc-deleteLater-request-sockets.patch
+        cfi-ignorelist.txt)
 sha256sums=('f14115a73c9fff6aa6399f924b632e88c3ce2cead2657f814a7825341f35baad'
-            '28c1c5654e719ed11d825edb48612a24adf3e38ae7b07b44c4aa9d497621d9f3')
+            '28c1c5654e719ed11d825edb48612a24adf3e38ae7b07b44c4aa9d497621d9f3'
+            '85aad4471477455b46ddaac1c8eabdf5aaec28f3c39200c08c665f89c873f089')
+
+if [ -n "${TUNGSTEN_CFI:-}" ]; then
+	makedepends+=(clang lld llvm compiler-rt)
+fi
 
 prepare() {
 	cd "$pkgname"
@@ -50,6 +66,18 @@ prepare() {
 
 build() {
 	cd "$pkgname"
+	if [ -n "${TUNGSTEN_CFI:-}" ]; then
+		local cfi="-flto=thin -fvisibility=hidden -fsanitize=cfi -fsanitize-ignorelist=$srcdir/cfi-ignorelist.txt"
+		case $TUNGSTEN_CFI in
+			diagnose) cfi+=" -fno-sanitize-trap=cfi -fsanitize-recover=cfi" ;;
+			trap) ;;
+			*) echo "TUNGSTEN_CFI must be diagnose or trap" >&2; return 1 ;;
+		esac
+		export CC=clang CXX=clang++
+		export CFLAGS="${CFLAGS//-flto=auto/} $cfi"
+		export CXXFLAGS="${CXXFLAGS//-flto=auto/} $cfi"
+		export LDFLAGS="${LDFLAGS//-flto=auto/} -fuse-ld=lld $cfi"
+	fi
 	local cmake_options=(
 		-D CMAKE_BUILD_TYPE=RelWithDebInfo
 		-D DISTRIBUTOR='TungstenOS'

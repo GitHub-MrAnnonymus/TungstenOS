@@ -1,14 +1,18 @@
-name: Hyprland CFI trial
+name: CFI trial
 
-# Builds packages/hyprland with Clang CFI (TUNGSTEN_CFI in its PKGBUILD) as a workflow
-# artifact only: never published to the [tungsten] repository, never in an image.
-# Run it nested on an up-to-date Arch (the libraries must match the ones built against):
-#   bsdtar -xf hyprland-*.pkg.tar.zst -C ~/hyprland-cfi usr/bin
-#   ~/hyprland-cfi/usr/bin/Hyprland 2> ~/cfi.txt     (from inside a Wayland session)
-#   grep -A2 'control flow integrity' ~/cfi.txt | sort | uniq -c
+# Builds packages/hyprland or packages/quickshell with Clang CFI (TUNGSTEN_CFI in its
+# PKGBUILD) as a workflow artifact only: never published to the [tungsten] repository, never
+# in an image. For a look at the build or its size; the diagnose runs themselves go through
+# one experimental image with the diagnose mode as the PKGBUILD's default (failed checks in
+# the journal), as Hyprland's did on 2026-11-19.
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: package to build
+        type: choice
+        options: [hyprland, quickshell]
+        default: quickshell
       mode:
         description: diagnose (report and keep running) or trap (stop on a failed check)
         type: choice
@@ -31,13 +35,14 @@ jobs:
         shell: bash
         env:
           TUNGSTEN_CFI: ${{ inputs.mode }}
+          PACKAGE: ${{ inputs.package }}
         run: |
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
           chown -R builder .
-          sudo -u builder --preserve-env=TUNGSTEN_CFI bash -euo pipefail -c \
-            'cd packages/hyprland && makepkg -s --noconfirm'
+          sudo -u builder --preserve-env=TUNGSTEN_CFI,PACKAGE bash -euo pipefail -c \
+            "cd packages/$PACKAGE && makepkg -s --noconfirm"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hyprland-cfi-${{ inputs.mode }}
-          path: packages/hyprland/hyprland-[0-9]*.pkg.tar.zst
+          name: ${{ inputs.package }}-cfi-${{ inputs.mode }}
+          path: packages/${{ inputs.package }}/${{ inputs.package }}-[0-9]*.pkg.tar.zst

@@ -95,7 +95,7 @@ sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d'
 #   TUNGSTEN_CFI=diagnose  every failed check is printed (file:line, the types) and Hyprland
 #                          keeps running: after a Hyprland or library update that trips a
 #                          check, to find what needs an exemption or a fix
-#                          (.github/workflows/hyprland-cfi.yml builds it as an artifact)
+#                          (.github/workflows/cfi-trial.yml builds it as an artifact)
 #   TUNGSTEN_CFI=          GCC build without CFI
 # Built with clang and ThinLTO (CFI needs LTO; Hyprland turns LTO off only to keep plugins
 # working, and plugins are refused here anyway).

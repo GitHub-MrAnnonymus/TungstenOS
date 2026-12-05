@@ -1,0 +1,14 @@
+# Clang CFI exemptions for Quickshell (TUNGSTEN_CFI in the PKGBUILD). One section per check:
+# clang reads section names as globs (see packages/hyprland/cfi-ignorelist.txt).
+#
+# Indirect calls whose targets are in other libraries, which the check cannot know:
+# - EGL, GL and Vulkan extension functions fetched with eglGetProcAddress/vkGetDeviceProcAddr
+#   (dmabuf buffers for screencopy and window previews);
+# - wl_proxy_get_listener, looked up with dlsym in libwayland;
+# - PipeWire's methods: the spa/pipewire headers' inline functions call through the method
+#   tables libpipewire hands out.
+[cfi-icall]
+src:*src/wayland/buffer/dmabuf.cpp
+src:*src/wayland/wl_proxy_safe_deref.cpp
+src:*/spa-0.2/spa/*
+src:*/pipewire-0.3/pipewire/*
