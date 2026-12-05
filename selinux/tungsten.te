@@ -1976,20 +1976,33 @@ optional_policy(`
 # (~/.local/share/keyrings, v1/ inside). What oo7 does differently:
 
 gen_require(`
-	type user_systemd_t, user_gkeyringd_t, user_t, xdm_t, user_runtime_t;
+	type user_systemd_t, user_gkeyringd_t, user_t, xdm_t, user_runtime_t, user_tmp_t, user_tmpfs_t;
+	type gnome_keyring_tmp_t, systemd_user_runtime_t, chromium_t, cgroup_t;
 ')
 # Its unit sets NoNewPrivileges: the user manager enters the domain under no_new_privs.
 allow user_systemd_t user_gkeyringd_t:process2 nnp_transition;
-# pam_oo7 hands the login password to the daemon over /run/user/<uid>/oo7-pam.sock: from
-# greetd at login (xdm_t, switched to the user) and from the lock screen (user_t).
-allow { xdm_t user_t } user_gkeyringd_t:unix_stream_socket connectto;
+# pam_oo7 hands passwords to the running daemon over /run/user/<uid>/oo7-pam.sock, which
+# gets gnome-keyring's socket type: refpolicy already lets the user domain connect to it
+# (the lock screen, user_t), and greetd's auth (xdm_t) connects when the daemon is up.
+type_transition user_gkeyringd_t user_runtime_t:sock_file gnome_keyring_tmp_t "oo7-pam.sock";
+allow user_gkeyringd_t user_runtime_t:dir { add_name remove_name write };
 allow xdm_t user_runtime_t:dir search;
-allow xdm_t user_runtime_t:sock_file write;
-# If the daemon is not up yet at login, pam_oo7 starts oo7-daemon-login (still xdm_t),
-# which keeps the password on /run/user/<uid>/oo7-daemon-login.sock until the daemon
-# connects and takes it (passed as a sealed memfd).
-allow xdm_t user_runtime_t:dir { add_name remove_name write };
-allow xdm_t user_runtime_t:sock_file { create unlink };
-allow user_gkeyringd_t xdm_t:unix_stream_socket connectto;
-allow user_gkeyringd_t xdm_t:fd use;
-allow user_gkeyringd_t user_runtime_t:sock_file write;
+allow xdm_t gnome_keyring_tmp_t:sock_file write;
+allow xdm_t user_gkeyringd_t:unix_stream_socket connectto;
+# At login the daemon is not up yet: pam_oo7's session step starts oo7-daemon-login, after
+# pam_selinux, so as the user (user_t), which keeps the password on
+# /run/user/<uid>/oo7-daemon-login.sock (user_tmp_t) until the daemon connects and takes
+# it as a sealed memfd.
+allow user_gkeyringd_t user_tmp_t:sock_file write;
+allow user_gkeyringd_t user_t:unix_stream_socket connectto;
+allow user_gkeyringd_t user_t:fd use;
+allow user_gkeyringd_t user_tmpfs_t:file { getattr map read };
+# To pick the password prompt (gcr's, or a text one outside a graphical session) the
+# daemon reads the caller's /proc/<pid>/cmdline and asks logind for its session; callers:
+# the session's programs, Trivalent, Flatpak apps that talk to the Secret Service directly.
+allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:dir search;
+allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:file { getattr open read };
+allow user_gkeyringd_t cgroup_t:dir search;
+# The unit imports an optional systemd credential (oo7.keyring-encryption-password, for
+# keyrings without a login password); none is set, so it need not look.
+dontaudit user_gkeyringd_t systemd_user_runtime_t:dir search;
