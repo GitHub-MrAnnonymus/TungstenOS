@@ -11,6 +11,6 @@ esac
 # Trivalent's profile moved to its own type (tungsten_trivalent_profile_t, so that only
 # the browser can read the cookies): relabel profiles that still carry the old one.
 case "$(stat -c %C "$home/.config/trivalent" 2>/dev/null)" in
-  *:chromium_xdg_config_t:*) restorecon -RF "$home/.config/trivalent" ;;
+  *:chromium_xdg_config_t|*:chromium_xdg_config_t:*) restorecon -RF "$home/.config/trivalent" ;;
 esac
 exit 0
