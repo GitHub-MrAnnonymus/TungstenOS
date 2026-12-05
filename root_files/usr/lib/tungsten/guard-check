@@ -19,6 +19,10 @@ channel=$(cat /etc/tungsten/channel 2>/dev/null || echo stable)   # tungsten-cha
 # A newer version already installed, waiting for a reboot (the update timer installs in the
 # background, and check-new above only looks past the newest installed one): "current" in
 # sysupdate's list is the newest installed version. --offline: the installed ones only.
+# The update timer installing one right now (systemd-sysupdate.service; its drop-in runs
+# this check again when it ends). A oneshot unit is "activating" while it runs.
+os_installing=false
+[ "$(systemctl show -P ActiveState systemd-sysupdate.service 2>/dev/null)" = activating ] && os_installing=true
 os_pending=null
 v=$(/usr/lib/systemd/systemd-sysupdate --offline list --json=short 2>/dev/null | jq -r '.current // empty' 2>/dev/null)
 if [[ $v =~ ^[0-9]{12}$ && $os_cur =~ ^[0-9]{12}$ && $v > $os_cur ]]; then
@@ -98,9 +102,9 @@ hardware=$(jq -n --argjson sbdb "$sbdb" --arg sb "$sb" --argjson tpm "$tpm" --ar
 /usr/lib/tungsten/persist-watch check || :
 
 tmp=$(mktemp "$DIR/.status.XXXXXX")
-jq -n --argjson os_new "$os_new" --argjson os_pending "$os_pending" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
+jq -n --argjson os_new "$os_new" --argjson os_pending "$os_pending" --argjson os_installing "$os_installing" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
    --argjson firmware "$fw" --argjson hardware "$hardware" --arg checked "$(date -Iseconds)" \
-   '{checked: $checked, os: {current: $os_cur, available: $os_new, pending: $os_pending, channel: $channel}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
+   '{checked: $checked, os: {current: $os_cur, available: $os_new, pending: $os_pending, installing: $os_installing, channel: $channel}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
      firmware: $firmware, hardware: $hardware}' > "$tmp"
 chmod 0644 "$tmp"
 mv -f "$tmp" "$OUT"

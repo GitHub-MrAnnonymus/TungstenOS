@@ -166,6 +166,8 @@ PluginComponent {
     property string osInstalled: ""   // the version installed, active after a reboot
     // Installed and waiting for a reboot: from here, or by the update timer in the background.
     readonly property string osReady: osInstalled || (status?.os?.pending ?? "")
+    // The update timer installing one right now: no second install from here.
+    readonly property bool osBackground: !osInstalling && !osReady && (status?.os?.installing ?? false)
     property string osInstallError: ""
 
     function installOs() {
@@ -918,7 +920,8 @@ PluginComponent {
                         tint: root.osReady || root.osAvailable ? Theme.primary : Theme.onSurfaceVariant
                         title: root.osReady ? "TungstenOS " + root.osReady + " installed"
                              : root.osAvailable ? "TungstenOS " + root.osAvailable : "TungstenOS is up to date"
-                        detail: root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
+                        detail: root.osBackground ? "Installing in the background · active after a reboot"
+                              : root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
                                                    : root.osPhase === 1 ? "Downloading " + root.osProgress + " %"
                                                    : "Preparing") + " · active after a reboot"
                               : root.osReady ? "Restart to use it · running " + (root.status?.os?.current || "unknown")
@@ -933,10 +936,10 @@ PluginComponent {
                             readonly property bool active: root.osReady !== "" || root.osAvailable !== ""
                             width: Math.max(implicitWidth, osButtonWidest.implicitWidth)
                             opacity: active ? 1 : 0
-                            enabled: active && !root.osInstalling
-                            text: root.osReady ? "Restart" : root.osInstalling ? "Updating"
+                            enabled: active && !root.osInstalling && !root.osBackground
+                            text: root.osReady ? "Restart" : root.osInstalling || root.osBackground ? "Updating"
                                 : root.osInstallError ? "Retry" : "Install"
-                            iconName: root.osReady ? "restart_alt" : root.osInstalling ? "downloading" : "download"
+                            iconName: root.osReady ? "restart_alt" : root.osInstalling || root.osBackground ? "downloading" : "download"
                             onClicked: root.osReady ? Quickshell.execDetached(["systemctl", "reboot"]) : root.installOs()
                         }
 
