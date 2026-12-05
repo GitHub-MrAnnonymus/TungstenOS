@@ -2004,7 +2004,7 @@ allow user_gkeyringd_t user_tmpfs_t:file { getattr map read write };
 allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:dir search;
 allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:file { getattr open read };
 allow user_gkeyringd_t cgroup_t:dir search;
-allow user_gkeyringd_t cgroup_t:file getattr;	# its own cgroup.controllers
+allow user_gkeyringd_t cgroup_t:file { getattr open read };	# its own cgroup.controllers
 # The unit imports an optional systemd credential (oo7.keyring-encryption-password, for
 # keyrings without a login password); none is set, so it need not look.
 dontaudit user_gkeyringd_t systemd_user_runtime_t:dir search;
