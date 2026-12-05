@@ -1992,17 +1992,19 @@ allow xdm_t user_gkeyringd_t:unix_stream_socket connectto;
 # At login the daemon is not up yet: pam_oo7's session step starts oo7-daemon-login, after
 # pam_selinux, so as the user (user_t), which keeps the password on
 # /run/user/<uid>/oo7-daemon-login.sock (user_tmp_t) until the daemon connects and takes
-# it as a sealed memfd.
+# it as a sealed memfd. The memfd was opened read-write, and a received file is checked
+# against how it was opened, so receiving it needs write too (it is sealed against writes).
 allow user_gkeyringd_t user_tmp_t:sock_file write;
 allow user_gkeyringd_t user_t:unix_stream_socket connectto;
 allow user_gkeyringd_t user_t:fd use;
-allow user_gkeyringd_t user_tmpfs_t:file { getattr map read };
+allow user_gkeyringd_t user_tmpfs_t:file { getattr map read write };
 # To pick the password prompt (gcr's, or a text one outside a graphical session) the
 # daemon reads the caller's /proc/<pid>/cmdline and asks logind for its session; callers:
 # the session's programs, Trivalent, Flatpak apps that talk to the Secret Service directly.
 allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:dir search;
 allow user_gkeyringd_t { user_t chromium_t tungsten_flatpak_t }:file { getattr open read };
 allow user_gkeyringd_t cgroup_t:dir search;
+allow user_gkeyringd_t cgroup_t:file getattr;	# its own cgroup.controllers
 # The unit imports an optional systemd credential (oo7.keyring-encryption-password, for
 # keyrings without a login password); none is set, so it need not look.
 dontaudit user_gkeyringd_t systemd_user_runtime_t:dir search;
