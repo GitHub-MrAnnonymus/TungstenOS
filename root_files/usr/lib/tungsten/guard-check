@@ -19,10 +19,14 @@ channel=$(cat /etc/tungsten/channel 2>/dev/null || echo stable)   # tungsten-cha
 # A newer version already installed, waiting for a reboot (the update timer installs in the
 # background, and check-new above only looks past the newest installed one): "current" in
 # sysupdate's list is the newest installed version. --offline: the installed ones only.
-# The update timer installing one right now (systemd-sysupdate.service; its drop-in runs
-# this check again when it ends). A oneshot unit is "activating" while it runs.
+# The update timer installing one right now (systemd-sysupdate.service, since systemd 261 an
+# alias of systemd-sysupdate-update.service; its drop-in runs this check again when it
+# starts and ends). A Type=simple unit: "activating" during ExecStartPre, "active" while
+# sysupdate runs, "deactivating" in ExecStopPost (done by then).
 os_installing=false
-[ "$(systemctl show -P ActiveState systemd-sysupdate.service 2>/dev/null)" = activating ] && os_installing=true
+case "$(systemctl show -P ActiveState systemd-sysupdate.service 2>/dev/null)" in
+  activating|active|reloading) os_installing=true ;;
+esac
 os_pending=null
 v=$(/usr/lib/systemd/systemd-sysupdate --offline list --json=short 2>/dev/null | jq -r '.current // empty' 2>/dev/null)
 # "current" counts a version as installed as soon as any part of it is (sysupdate keeps
