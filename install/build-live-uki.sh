@@ -58,6 +58,9 @@ grep -qw 'root=/dev/mapper/root' <<<"$cmdline" && grep -qw 'rootflags=[^ ]*' <<<
 cmdline=$(sed -e 's|root=/dev/mapper/root|root=/dev/zram0|' -e 's|rootflags=\([^ ]*\)|rootflags=\1,discard|' <<<"$cmdline")
 cmdline+=" systemd.verity_usr_data=/dev/disk/tungsten-live/usr"
 cmdline+=" systemd.verity_usr_hash=/dev/disk/tungsten-live/usr-verity"
+# The FEC sits in the verity file after the hashes; the installed system finds it by
+# partition UUID, the live system in its loop device.
+cmdline=$(sed -e 's|fec-device=[^, ]*|fec-device=/dev/disk/tungsten-live/usr-verity|' <<<"$cmdline")
 cmdline+=" luks=no systemd.gpt_auto=0"
 cmdline+=" systemd.mask=systemd-repart.service systemd.mask=systemd-sysupdate.timer"
 cmdline+=" systemd.mask=tungsten-pcrlock-predict.service"

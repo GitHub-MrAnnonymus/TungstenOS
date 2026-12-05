@@ -632,8 +632,49 @@ mkfs.erofs -L "${OS_BUILD_TAG}" --mount-point=/usr --file-contexts="$FC" \
   -zzstd,level=15 -C262144 -Efragments,ztailpacking,48bit "$USR_IMG" "$WORKDIR/usr"
 
 phase "/usr verity"
-VERITY_HASH=$(veritysetup format "$USR_IMG" "$VERITY_IMG" | awk '/Root hash:/ {print $3}')
-[ "${#VERITY_HASH}" -eq 64 ] || { echo "Failed to extract verity root hash"; exit 1; }
+# Forward error correction (Reed-Solomon, 2 roots: about 0.8% of /usr), as on Android: a
+# corrupted block is rebuilt from it while it is read instead of failing. Written after the
+# hash tree in the same file, so it travels in the usr-verity partition and sysupdate's
+# transfer stays as it is (the 512 MiB partition holds hashes and FEC with room to spare).
+# Computed against the hash file alone: with the FEC in the hash device, the kernel covers
+# the hash area up to fec-offset, where the hashes end (cryptsetup's VERITY_FEC_blocks).
+FEC_ROOTS=2
+# verity_fec DATA HASH: writes HASH (hash tree, then FEC), prints "<root hash> <fec offset>".
+verity_fec() {
+  local data=$1 hash=$2 fec root off
+  fec=$(mktemp)
+  root=$(veritysetup format --fec-device="$fec" --fec-roots="$FEC_ROOTS" "$data" "$hash" |
+    awk '/Root hash:/ {print $3}')
+  [ "${#root}" -eq 64 ] || { echo "Failed to extract verity root hash" >&2; return 1; }
+  off=$(stat -c %s "$hash")
+  (( off % 4096 == 0 )) || { echo "verity hash file size $off is not block aligned" >&2; return 1; }
+  cat "$fec" >> "$hash"
+  rm -f "$fec"
+  echo "$root $off"
+}
+verity_check() {   # DATA HASH ROOT OFFSET: veritysetup verify with the FEC in place
+  veritysetup verify "$1" "$2" "$3" --fec-device="$2" --fec-offset="$4" --fec-roots="$FEC_ROOTS"
+}
+# Self-test of this layout on a small image: it verifies, and a corrupted block is one the
+# FEC can repair (veritysetup only reads the FEC once a hash check fails).
+t=$(mktemp -d)
+head -c 64M /dev/urandom > "$t/data"
+read -r troot toff < <(verity_fec "$t/data" "$t/hash")
+verity_check "$t/data" "$t/hash" "$troot" "$toff" >/dev/null ||
+  { echo "verity FEC self-test: a clean image does not verify" >&2; exit 1; }
+head -c 4096 /dev/urandom | dd of="$t/data" bs=4096 seek=1000 conv=notrunc status=none
+out=$(verity_check "$t/data" "$t/hash" "$troot" "$toff" 2>&1) &&
+  { echo "verity FEC self-test: a corrupted image verifies" >&2; exit 1; }
+grep -q 'repairable errors with FEC' <<<"$out" ||
+  { echo "verity FEC self-test: the FEC cannot repair one corrupted block: $out" >&2; exit 1; }
+rm -rf "$t"
+echo "verity FEC self-test passed (${out##*Found })"
+
+read -r VERITY_HASH FEC_OFFSET < <(verity_fec "$USR_IMG" "$VERITY_IMG")
+[ "${#VERITY_HASH}" -eq 64 ] || exit 1
+verity_check "$USR_IMG" "$VERITY_IMG" "$VERITY_HASH" "$FEC_OFFSET" >/dev/null ||
+  { echo "/usr does not verify with its FEC at offset $FEC_OFFSET" >&2; exit 1; }
+echo "verity: hashes $FEC_OFFSET bytes, with FEC $(stat -c %s "$VERITY_IMG") bytes"
 # Partition UUIDs derive from the root hash (Discoverable Partitions Spec).
 hex_to_uuid() { echo "${1:0:8}-${1:8:4}-${1:12:4}-${1:16:4}-${1:20:12}"; }
 UUID_USR=$(hex_to_uuid "${VERITY_HASH:0:32}")
@@ -678,7 +719,10 @@ BOOT="$WORKDIR"/boot
 CMDLINE=(
   # Boot: verified /usr, encrypted writable root (lazytime: access and change times are
   # kept in memory and written with other updates, not as a write of their own each time)
-  usrhash="$VERITY_HASH" systemd.verity_usr_options=panic-on-corruption
+  # FEC: in the usr-verity partition after the hashes; its partition UUID is the second half
+  # of the root hash, so the path is known here whichever slot (A or B) the update lands in.
+  usrhash="$VERITY_HASH"
+  systemd.verity_usr_options=panic-on-corruption,fec-device=/dev/disk/by-partuuid/$UUID_VERITY,fec-offset=$FEC_OFFSET,fec-roots=$FEC_ROOTS
   mount.usrfstype=erofs mount.usrflags=ro
   root=/dev/mapper/root rootfstype=ext4 rootflags=nosuid,nodev,noexec,lazytime rw
   rd.emergency=halt rd.shell=0 systemd.ssh_auto=no audit_backlog_limit=8192
