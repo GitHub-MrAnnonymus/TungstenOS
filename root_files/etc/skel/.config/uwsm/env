@@ -38,3 +38,22 @@ elif [ -e /dev/dri/intel-igpu ]; then
 	export LIBVA_DRIVER_NAME="iHD"
 	export __GLX_VENDOR_LIBRARY_NAME="mesa"
 fi
+
+# Scaling of apps under Xwayland, which Hyprland leaves unscaled (force_zero_scaling),
+# follows the display scale set in Dux Shell (~/.config/hypr/dms/outputs.lua; the highest
+# one when there are several). Read at login, so a new display scale applies from the next
+# login. A value of your own set above stays.
+_scale=$(sed -e '/^[[:space:]]*--/d' -n -e 's/.*hl\.monitor(.*[{,][[:space:]]*scale[[:space:]]*=[[:space:]]*\([0-9][0-9.]*\).*/\1/p' \
+	"${XDG_CONFIG_HOME:-$HOME/.config}/hypr/dms/outputs.lua" 2>/dev/null |
+	awk '$1 + 0 > m { m = $1 + 0 } END { if (m > 0) print m }')
+if [ -n "$_scale" ]; then
+	# GTK (and Java/Swing, which reads it too) only scales by whole numbers: 1.25 -> 1,
+	# 1.5 -> 2. Replaces the GDK_SCALE=2 above.
+	if [ "${GDK_SCALE:-2}" = 2 ]; then
+		GDK_SCALE=$(awk -v s="$_scale" 'BEGIN { n = int(s + 0.5); print (n < 1 ? 1 : n) }')
+		export GDK_SCALE
+	fi
+	# The Steam client (Xwayland) takes fractional scales.
+	[ -n "${STEAM_FORCE_DESKTOPUI_SCALING:-}" ] || export STEAM_FORCE_DESKTOPUI_SCALING="$_scale"
+fi
+unset _scale
