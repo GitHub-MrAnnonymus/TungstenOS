@@ -234,6 +234,7 @@ jobs:
             packages/dux-search/*.pkg.tar.zst
             packages/aquamarine/*.pkg.tar.zst
             packages/hyprland/*.pkg.tar.zst
+            packages/oo7/*.pkg.tar.zst
 
   publish:
     needs: [plan, kernel, selinux, misc]
