@@ -59,6 +59,8 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 /usr/lib/oo7-portal				--	gen_context(system_u:object_r:bin_t)
 /usr/lib/oo7-daemon-login			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/relabel			--	gen_context(system_u:object_r:bin_t)
+# Turns unused Wi-Fi and Bluetooth off (tungsten_radio_timeout_t, tungsten.te).
+/usr/lib/tungsten/radio-timeout		--	gen_context(system_u:object_r:tungsten_radio_timeout_exec_t)
 # Update signature verification with Sequoia (gpg/gpg2 wrapper, PATH of the sysupdate services).
 /usr/lib/tungsten/sq(/.*)?				gen_context(system_u:object_r:bin_t)
 /usr/lib/glycin-loaders(/.*)?				gen_context(system_u:object_r:bin_t)

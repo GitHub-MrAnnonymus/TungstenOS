@@ -66,6 +66,36 @@ PluginComponent {
     }
 
     // Desktop defaults an update changed (/usr/lib/tungsten/skel-sync, run as the user).
+    // Wi-Fi and Bluetooth turn off when unused (tungsten-radio-timeout.service): seconds,
+    // 0 = never; changed through run0 tungsten-radio-timeout (asks for the administrator).
+    property int wifiTimeout: 600
+    property int bluetoothTimeout: 60
+    property string radioOpen: ""     // "wifi" or "bluetooth": its choices are shown
+    readonly property var wifiChoices: [0, 120, 300, 600, 1800, 3600, 14400]
+    readonly property var bluetoothChoices: [0, 30, 60, 300, 900, 3600]
+
+    function onRadioConf(text) {
+        let w = 600, b = 60;
+        for (const line of text.split("\n")) {
+            const m = line.match(/^(WIFI|BLUETOOTH)_TIMEOUT=([0-9]{1,6})$/);
+            if (m && m[1] === "WIFI")
+                w = parseInt(m[2]);
+            else if (m)
+                b = parseInt(m[2]);
+        }
+        wifiTimeout = w;
+        bluetoothTimeout = b;
+    }
+    function timeoutText(s) {
+        return s === 0 ? "Never" : s % 3600 === 0 ? (s / 3600) + " h" : s % 60 === 0 ? (s / 60) + " min" : s + " s";
+    }
+    function setRadioTimeout(radio, seconds) {
+        if (radioSetProc.running)
+            return;
+        radioSetProc.command = ["run0", "tungsten-radio-timeout", "set", radio, String(seconds)];
+        radioSetProc.running = true;
+    }
+
     readonly property string skelSync: "/usr/lib/tungsten/skel-sync"
     property var skelChanges: []      // [{path, kind, added, removed}]
     property string skelOpen: ""      // the file whose diff is shown
@@ -429,6 +459,22 @@ PluginComponent {
         printErrors: false
         onLoaded: root.usbAutolock = true
         onLoadFailed: root.usbAutolock = false
+    }
+
+    FileView {
+        id: radioConf
+        path: "/etc/tungsten/radio-timeout.conf"
+        printErrors: false
+        onLoaded: root.onRadioConf(text())
+        onLoadFailed: root.onRadioConf("")
+    }
+
+    Process {
+        id: radioSetProc
+        onExited: {
+            root.radioOpen = "";
+            radioConf.reload();
+        }
     }
 
     Process {
@@ -1157,6 +1203,63 @@ PluginComponent {
                             iconName: (root.usb?.locked ?? false) ? "lock_open" : "lock"
                             tooltipText: (root.usb?.locked ?? false) ? "Unlock the USB ports" : "Lock the empty external USB ports now"
                             onClicked: root.setUsbLocked(!(root.usb?.locked ?? false))
+                        }
+                    }
+
+                    Repeater {
+                        model: [
+                            { radio: "wifi", name: "Wi-Fi", icon: "wifi_off", unused: "without a connection",
+                              choices: root.wifiChoices },
+                            { radio: "bluetooth", name: "Bluetooth", icon: "bluetooth_disabled", unused: "without a connected device",
+                              choices: root.bluetoothChoices }
+                        ]
+                        delegate: Column {
+                            id: radioItem
+                            required property var modelData
+                            readonly property int seconds: modelData.radio === "wifi" ? root.wifiTimeout : root.bluetoothTimeout
+                            readonly property bool open: root.radioOpen === modelData.radio
+                            width: parent.width
+                            spacing: 2
+
+                            Tile {
+                                icon: radioItem.modelData.icon
+                                tint: radioItem.seconds > 0 ? Theme.primary : Theme.onSurfaceVariant
+                                title: radioItem.seconds > 0
+                                       ? radioItem.modelData.name + " turns off when unused"
+                                       : radioItem.modelData.name + " stays on when unused"
+                                detail: radioItem.seconds > 0
+                                        ? "After " + root.timeoutText(radioItem.seconds) + " " + radioItem.modelData.unused
+                                        : "Not turned off automatically"
+
+                                DIconButton {
+                                    iconName: radioItem.open ? "expand_less" : "timer"
+                                    tooltipText: radioItem.open ? "Hide the choices" : "Change when it turns off"
+                                    onClicked: root.radioOpen = radioItem.open ? "" : radioItem.modelData.radio
+                                }
+                            }
+
+                            DCard {
+                                visible: radioItem.open
+                                width: parent.width
+                                height: radioFlow.implicitHeight + pad * 2
+                                restRadius: Theme.groupedListInnerRadius
+
+                                Flow {
+                                    id: radioFlow
+                                    width: parent.width
+                                    spacing: Theme.spacingXS
+
+                                    Repeater {
+                                        model: radioItem.modelData.choices
+                                        delegate: DButton {
+                                            required property int modelData
+                                            text: (modelData === radioItem.seconds ? "✓ " : "") + root.timeoutText(modelData)
+                                            enabled: !radioSetProc.running && modelData !== radioItem.seconds
+                                            onClicked: root.setRadioTimeout(radioItem.modelData.radio, modelData)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

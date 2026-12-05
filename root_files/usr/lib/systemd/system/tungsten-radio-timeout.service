@@ -1,0 +1,38 @@
+# Turns Wi-Fi and Bluetooth off when unused for a while (/usr/lib/tungsten/radio-timeout).
+[Unit]
+Description=Turn unused Wi-Fi and Bluetooth off
+After=NetworkManager.service bluetooth.service dbus.service
+
+[Service]
+ExecStart=/usr/lib/tungsten/radio-timeout
+Restart=on-failure
+RestartSec=10
+MemoryDenyWriteExecute=yes
+# Sandbox: talks only to NetworkManager and BlueZ over the system bus (as root, which both
+# accept without asking polkit) and reads its settings; needs no capabilities.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

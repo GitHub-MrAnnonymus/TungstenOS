@@ -1,0 +1,90 @@
+#!/bin/bash
+# Turns Wi-Fi and Bluetooth off once they have gone unused for a while, as GrapheneOS does:
+# a radio that is on but not used still announces the computer (Wi-Fi scans and probe
+# requests, Bluetooth's attack surface: BlueBorne, BrakTooth, ...).
+#   Wi-Fi:     on, but not connected (or connecting) to a network
+#   Bluetooth: on, but no device connected and no scan for devices running
+# for longer than the timeout. Turned off through NetworkManager and BlueZ, so the shell's
+# toggles show it, and they turn them back on as usual.
+#
+# Timeouts in seconds, 0 = never (tungsten-radio-timeout, Tungsten Guard's Radios tile):
+#   /etc/tungsten/radio-timeout.conf   WIFI_TIMEOUT=600, BLUETOOTH_TIMEOUT=60 by default
+# Read again every round, so a change applies at once. (tungsten-radio-timeout.service)
+set -uo pipefail
+CONF=/etc/tungsten/radio-timeout.conf
+POLL=10
+
+load() {
+  WIFI_TIMEOUT=600 BLUETOOTH_TIMEOUT=60
+  [ -r "$CONF" ] || return 0
+  local key value
+  # Not sourced: only these two keys, digits only.
+  while IFS='=' read -r key value; do
+    [[ $value =~ ^[0-9]{1,6}$ ]] || continue
+    case $key in
+      WIFI_TIMEOUT) WIFI_TIMEOUT=$((10#$value)) ;;
+      BLUETOOTH_TIMEOUT) BLUETOOTH_TIMEOUT=$((10#$value)) ;;
+    esac
+  done < "$CONF"
+}
+
+# off, used or idle
+wifi_state() {
+  [ "$(nmcli -t -g WIFI radio 2>/dev/null)" = enabled ] || { echo off; return; }
+  if nmcli -t -f TYPE,STATE device 2>/dev/null | grep -q '^wifi:connect'; then echo used; else echo idle; fi
+}
+
+# BlueZ's objects: adapters (Powered, Discovering) and devices (Connected).
+bt_objects() {
+  busctl --json=short call org.bluez / org.freedesktop.DBus.ObjectManager GetManagedObjects 2>/dev/null
+}
+
+bt_state() {
+  local objs
+  objs=$(bt_objects) || { echo off; return; }
+  jq -r '.data[0] as $o
+    | ([$o[] | .["org.bluez.Adapter1"] // empty | select(.Powered.data)] ) as $on
+    | if ($on | length) == 0 then "off"
+      elif ([$on[] | select(.Discovering.data)] | length) > 0 then "used"
+      elif ([$o[] | .["org.bluez.Device1"] // empty | select(.Connected.data)] | length) > 0 then "used"
+      else "idle" end' <<<"$objs" 2>/dev/null || echo off
+}
+
+bt_off() {
+  local a
+  for a in $(bt_objects | jq -r '.data[0] | to_entries[] | select(.value["org.bluez.Adapter1"].Powered.data == true) | .key'); do
+    busctl set-property org.bluez "$a" org.bluez.Adapter1 Powered b false
+  done
+}
+
+mins() { if (( $1 % 60 == 0 )); then echo "$(( $1 / 60 )) min"; else echo "$1 s"; fi; }
+
+wifi_since=0 bt_since=0
+while :; do
+  load
+  now=$(date +%s)
+
+  if [ "$(wifi_state)" = idle ] && (( WIFI_TIMEOUT > 0 )); then
+    (( wifi_since > 0 )) || wifi_since=$now
+    if (( now - wifi_since >= WIFI_TIMEOUT )); then
+      echo "Wi-Fi off: not connected for $(mins "$WIFI_TIMEOUT")"
+      nmcli radio wifi off
+      wifi_since=0
+    fi
+  else
+    wifi_since=0
+  fi
+
+  if [ "$(bt_state)" = idle ] && (( BLUETOOTH_TIMEOUT > 0 )); then
+    (( bt_since > 0 )) || bt_since=$now
+    if (( now - bt_since >= BLUETOOTH_TIMEOUT )); then
+      echo "Bluetooth off: no device connected for $(mins "$BLUETOOTH_TIMEOUT")"
+      bt_off
+      bt_since=0
+    fi
+  else
+    bt_since=0
+  fi
+
+  sleep "$POLL"
+done

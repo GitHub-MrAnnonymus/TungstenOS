@@ -1262,6 +1262,32 @@ allow user_systemd_tmpfiles_t user_tmp_t:dir { manage_dir_perms relabelfrom rela
 userdom_user_runtime_filetrans(user_systemd_tmpfiles_t, user_tmp_t, dir, "dconf")
 allow user_systemd_tmpfiles_t user_tmp_t:file { manage_file_perms relabelfrom relabelto };
 
+# tungsten-radio-timeout: turns unused Wi-Fi and Bluetooth off (/usr/lib/tungsten/radio-timeout).
+# Its own domain rather than init_t: a shell script that runs nmcli, busctl and jq, reads its
+# settings in /etc and talks to NetworkManager and BlueZ over the system bus, nothing else.
+type tungsten_radio_timeout_t;
+type tungsten_radio_timeout_exec_t;
+init_daemon_domain(tungsten_radio_timeout_t, tungsten_radio_timeout_exec_t)
+allow tungsten_radio_timeout_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_radio_timeout_t self:unix_stream_socket create_stream_socket_perms;
+allow tungsten_radio_timeout_t self:process { getsched signal };
+corecmd_exec_bin(tungsten_radio_timeout_t)
+corecmd_exec_shell(tungsten_radio_timeout_t)
+files_read_etc_files(tungsten_radio_timeout_t)
+files_read_usr_files(tungsten_radio_timeout_t)
+kernel_read_system_state(tungsten_radio_timeout_t)
+kernel_read_kernel_sysctls(tungsten_radio_timeout_t)
+miscfiles_read_localization(tungsten_radio_timeout_t)
+dev_read_urand(tungsten_radio_timeout_t)
+logging_send_syslog_msg(tungsten_radio_timeout_t)
+dbus_system_bus_client(tungsten_radio_timeout_t)
+optional_policy(`
+	networkmanager_dbus_chat(tungsten_radio_timeout_t)
+')
+optional_policy(`
+	bluetooth_dbus_chat(tungsten_radio_timeout_t)
+')
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no
