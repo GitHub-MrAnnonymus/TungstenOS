@@ -12,11 +12,13 @@
 # Built with clang and ThinLTO (CFI needs LTO). Quickshell links all its modules into the one
 # binary, so the checks see every class and function it defines.
 
-: "${TUNGSTEN_CFI=}"
+# TEMPORARY: diagnose for one experimental build, to collect the failed checks on cerberus
+# (journalctl --user -u dms). Back to empty, or to trap once a run is clean.
+: "${TUNGSTEN_CFI=diagnose}"
 
 pkgname=quickshell
 pkgver=0.3.2
-pkgrel=1.1
+pkgrel=1.2
 _qtver=6.12
 pkgdesc='Flexible toolkit for making desktop shells with QtQuick'
 arch=(x86_64)
