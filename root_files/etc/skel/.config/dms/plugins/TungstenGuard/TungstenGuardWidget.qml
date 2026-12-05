@@ -916,10 +916,11 @@ PluginComponent {
                         first: true
                         detailMinLines: 1
                         singleLineTitle: true
-                        icon: root.osReady ? "restart_alt" : root.osAvailable ? "system_update" : "check_circle"
-                        tint: root.osReady || root.osAvailable ? Theme.primary : Theme.onSurfaceVariant
+                        icon: root.osReady ? "restart_alt" : root.osAvailable || root.osBackground ? "system_update" : "check_circle"
+                        tint: root.osReady || root.osAvailable || root.osBackground ? Theme.primary : Theme.onSurfaceVariant
                         title: root.osReady ? "TungstenOS " + root.osReady + " installed"
-                             : root.osAvailable ? "TungstenOS " + root.osAvailable : "TungstenOS is up to date"
+                             : root.osAvailable ? "TungstenOS " + root.osAvailable
+                             : root.osBackground ? "TungstenOS update" : "TungstenOS is up to date"
                         detail: root.osBackground ? "Installing in the background · active after a reboot"
                               : root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
                                                    : root.osPhase === 1 ? "Downloading " + root.osProgress + " %"
@@ -933,7 +934,7 @@ PluginComponent {
                         // hidden (not removed) when there is nothing to do: the tile keeps its
                         // size from "update found" through installing to "restart".
                         DButton {
-                            readonly property bool active: root.osReady !== "" || root.osAvailable !== ""
+                            readonly property bool active: root.osReady !== "" || root.osAvailable !== "" || root.osBackground
                             width: Math.max(implicitWidth, osButtonWidest.implicitWidth)
                             opacity: active ? 1 : 0
                             enabled: active && !root.osInstalling && !root.osBackground

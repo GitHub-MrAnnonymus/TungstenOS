@@ -25,7 +25,14 @@ os_installing=false
 [ "$(systemctl show -P ActiveState systemd-sysupdate.service 2>/dev/null)" = activating ] && os_installing=true
 os_pending=null
 v=$(/usr/lib/systemd/systemd-sysupdate --offline list --json=short 2>/dev/null | jq -r '.current // empty' 2>/dev/null)
-if [[ $v =~ ^[0-9]{12}$ && $os_cur =~ ^[0-9]{12}$ && $v > $os_cur ]]; then
+# "current" counts a version as installed as soon as any part of it is (sysupdate keeps
+# half-written installs on purpose, systemd#33339), so it shows up while the install still
+# runs, or after one was cut off. Only a complete install, and never while installing:
+# a reboot then would cut it off. (An incomplete one is offered again by check-new above,
+# so Install repairs it.)
+if ! $os_installing && [[ $v =~ ^[0-9]{12}$ && $os_cur =~ ^[0-9]{12}$ && $v > $os_cur ]] &&
+   /usr/lib/systemd/systemd-sysupdate --offline list "$v" --json=short 2>/dev/null |
+     jq -e '.installed and (.incomplete or .partial or .pending | not)' >/dev/null 2>&1; then
   os_pending=$(jq -Rn --arg v "$v" '$v')
 fi
 
