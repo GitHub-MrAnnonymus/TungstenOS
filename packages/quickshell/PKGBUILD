@@ -86,6 +86,12 @@ build() {
 		-D CMAKE_INSTALL_PREFIX=/usr
 		-D INSTALL_QML_PREFIX=lib/qt6/qml
 	)
+	if [ -n "${TUNGSTEN_CFI:-}" ]; then
+		# No shared precompiled header: some modules add -pthread (glib's flags) and clang,
+		# unlike GCC, refuses a header built without it. LLVM's ar and ranlib index the
+		# static libraries' LTO bitcode for the final link.
+		cmake_options+=(-D NO_PCH=ON -D CMAKE_AR=/usr/bin/llvm-ar -D CMAKE_RANLIB=/usr/bin/llvm-ranlib)
+	fi
 	cmake -G Ninja -B build -W no-dev "${cmake_options[@]}"
 	cmake --build build
 }
