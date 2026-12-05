@@ -3,7 +3,8 @@
 /usr/lib/trivalent/chrome_crashpad_handler	--	gen_context(system_u:object_r:chromium_exec_t)
 /usr/lib/trivalent/trivalent\.sh		--	gen_context(system_u:object_r:bin_t)
 
-HOME_DIR/\.config/trivalent(/.*)?			gen_context(system_u:object_r:chromium_xdg_config_t)
+# Only the browser may read the profile (tungsten_trivalent_profile_t, tungsten.te).
+HOME_DIR/\.config/trivalent(/.*)?			gen_context(system_u:object_r:tungsten_trivalent_profile_t)
 HOME_DIR/\.cache/trivalent(/.*)?			gen_context(system_u:object_r:chromium_xdg_cache_t)
 
 # Display manager: xdm_t may transition into user domains at login.

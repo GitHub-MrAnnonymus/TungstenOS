@@ -118,16 +118,32 @@ optional_policy(`
 	allow user_bubblewrap_t chromium_t:process2 { nnp_transition nosuid_transition };
 ')
 
+# Trivalent's profile (~/.config/trivalent: cookies, saved passwords, history) gets its
+# own type instead of refpolicy's chromium_xdg_config_t. That one is XDG config content,
+# which refpolicy's user template lets the user domain manage (xdg_manage_all_config), so
+# any program running as the user could copy the cookies; a module cannot take that back,
+# so the profile leaves the attribute. Only the browser (chromium_t) uses it; setfiles
+# relabels it (home-label, at login); the user domain sees that it exists. Flatpak apps
+# had no access to either type.
+type tungsten_trivalent_profile_t;
+files_type(tungsten_trivalent_profile_t)
+
 # Trivalent's own names for what refpolicy labels for "chromium": its profile
-# (~/.config/trivalent, created by the browser) and the cache its launcher creates in
-# /var/tmp (XDG_CACHE_HOME=/var/tmp/trivalent_cache).
+# (~/.config/trivalent, created by the browser, see above) and the cache its launcher
+# creates in /var/tmp (XDG_CACHE_HOME=/var/tmp/trivalent_cache).
 optional_policy(`
 	gen_require(`
 		type chromium_t, chromium_xdg_config_t, chromium_xdg_cache_t, xdg_cache_t, bubblewrap_exec_t;
 		type xdg_config_t, tmp_t, etc_t, locale_t, xkb_var_lib_t, gnome_xdg_config_t;
 		type user_gkeyringd_t, systemd_logind_t, systemd_logind_inhibit_runtime_t;
 	')
-	filetrans_pattern(chromium_t, xdg_config_t, chromium_xdg_config_t, dir, "trivalent")
+	filetrans_pattern(chromium_t, xdg_config_t, tungsten_trivalent_profile_t, dir, "trivalent")
+	manage_dirs_pattern(chromium_t, tungsten_trivalent_profile_t, tungsten_trivalent_profile_t)
+	manage_files_pattern(chromium_t, tungsten_trivalent_profile_t, tungsten_trivalent_profile_t)
+	manage_lnk_files_pattern(chromium_t, tungsten_trivalent_profile_t, tungsten_trivalent_profile_t)
+	allow chromium_t tungsten_trivalent_profile_t:file map;
+	allow chromium_t tungsten_trivalent_profile_t:dir watch;
+	allow user_t tungsten_trivalent_profile_t:dir getattr;
 	filetrans_pattern(user_t, tmp_t, chromium_xdg_cache_t, dir, "trivalent_cache")
 	allow user_t chromium_xdg_cache_t:dir { create getattr search };
 
