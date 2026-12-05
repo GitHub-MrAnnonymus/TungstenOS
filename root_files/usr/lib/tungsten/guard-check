@@ -16,6 +16,14 @@ if v=$(/usr/lib/systemd/systemd-sysupdate check-new 2>/dev/null); then
 fi
 os_cur=$(. /usr/lib/os-release; echo "${IMAGE_VERSION:-${VERSION_ID:-}}")
 channel=$(cat /etc/tungsten/channel 2>/dev/null || echo stable)   # tungsten-channel
+# A newer version already installed, waiting for a reboot (the update timer installs in the
+# background, and check-new above only looks past the newest installed one): "current" in
+# sysupdate's list is the newest installed version. --offline: the installed ones only.
+os_pending=null
+v=$(/usr/lib/systemd/systemd-sysupdate --offline list --json=short 2>/dev/null | jq -r '.current // empty' 2>/dev/null)
+if [[ $v =~ ^[0-9]{12}$ && $os_cur =~ ^[0-9]{12}$ && $v > $os_cur ]]; then
+  os_pending=$(jq -Rn --arg v "$v" '$v')
+fi
 
 # Flatpak apps and runtimes with updates (tungsten-flatpak-update.timer installs them), by
 # name. The record of past updates (flatpak-update) comes back from /var after a reboot.
@@ -90,9 +98,9 @@ hardware=$(jq -n --argjson sbdb "$sbdb" --arg sb "$sb" --argjson tpm "$tpm" --ar
 /usr/lib/tungsten/persist-watch check || :
 
 tmp=$(mktemp "$DIR/.status.XXXXXX")
-jq -n --argjson os_new "$os_new" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
+jq -n --argjson os_new "$os_new" --argjson os_pending "$os_pending" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
    --argjson firmware "$fw" --argjson hardware "$hardware" --arg checked "$(date -Iseconds)" \
-   '{checked: $checked, os: {current: $os_cur, available: $os_new, channel: $channel}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
+   '{checked: $checked, os: {current: $os_cur, available: $os_new, pending: $os_pending, channel: $channel}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
      firmware: $firmware, hardware: $hardware}' > "$tmp"
 chmod 0644 "$tmp"
 mv -f "$tmp" "$OUT"

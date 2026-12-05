@@ -164,6 +164,8 @@ PluginComponent {
     property int osProgress: 0
     property int osPhase: 0           // 0 starting, 1 downloading (acquire), 2 installing (install)
     property string osInstalled: ""   // the version installed, active after a reboot
+    // Installed and waiting for a reboot: from here, or by the update timer in the background.
+    readonly property string osReady: osInstalled || (status?.os?.pending ?? "")
     property string osInstallError: ""
 
     function installOs() {
@@ -297,7 +299,7 @@ PluginComponent {
     readonly property var dbxEntry: firmware.find(f => f.dbx) ?? null
     readonly property string dbxKey: dbxEntry ? "dbx:" + dbxEntry.new : ""
     readonly property bool dbxUpdate: dbxEntry !== null && !isDismissed(dbxKey)
-    readonly property int updateCount: (osAvailable ? 1 : 0) + (flatpakCount > 0 ? 1 : 0) + firmware.length
+    readonly property int updateCount: (osAvailable || osReady ? 1 : 0) + (flatpakCount > 0 ? 1 : 0) + firmware.length
                                        + (skelChanges.length > 0 ? 1 : 0)
     readonly property var hw: status?.hardware ?? null
     readonly property bool secureBootOn: (hw?.secure_boot ?? "").startsWith("enabled")
@@ -409,6 +411,12 @@ PluginComponent {
             saveState("notifiedOs", os);
             notifyUpdate("TungstenOS update available", "Version " + os + " is ready to install.");
         }
+        // Installed in the background by the update timer: once per version.
+        const pending = s?.os?.pending ?? "";
+        if (pending && pending !== loadState("notifiedPending", "")) {
+            saveState("notifiedPending", pending);
+            notifyUpdate("TungstenOS " + pending + " installed", "Restart to use it.");
+        }
         const dbx = (s?.firmware ?? []).find(f => f.dbx);
         const dbxKey = dbx ? (dbx.new || "dbx") : "";
         if (dbxKey && dbxKey !== loadState("notifiedDbx", "")) {
@@ -510,6 +518,7 @@ PluginComponent {
             root.osInstalling = false;
             if (exitCode === 0) {
                 root.osInstalled = root.osAvailable;
+                root.saveState("notifiedPending", root.osInstalled);   // notified just below
                 root.notifyUpdate("TungstenOS " + root.osInstalled + " installed", "Restart to use it.");
             } else {
                 const lines = (osInstallErr.text || "").trim().split("\n");
@@ -905,14 +914,14 @@ PluginComponent {
                         first: true
                         detailMinLines: 1
                         singleLineTitle: true
-                        icon: root.osAvailable ? "system_update" : "check_circle"
-                        tint: root.osAvailable ? Theme.primary : Theme.onSurfaceVariant
-                        title: root.osInstalled ? "TungstenOS " + root.osInstalled + " installed"
+                        icon: root.osReady ? "restart_alt" : root.osAvailable ? "system_update" : "check_circle"
+                        tint: root.osReady || root.osAvailable ? Theme.primary : Theme.onSurfaceVariant
+                        title: root.osReady ? "TungstenOS " + root.osReady + " installed"
                              : root.osAvailable ? "TungstenOS " + root.osAvailable : "TungstenOS is up to date"
                         detail: root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
                                                    : root.osPhase === 1 ? "Downloading " + root.osProgress + " %"
                                                    : "Preparing") + " · active after a reboot"
-                              : root.osInstalled ? "Restart to use it · running " + (root.status?.os?.current || "unknown")
+                              : root.osReady ? "Restart to use it · running " + (root.status?.os?.current || "unknown")
                               : root.osInstallError ? "Update failed: " + root.osInstallError
                               : "Installed: " + (root.status?.os?.current || "unknown")
                                 + (root.osAvailable ? " · active after a reboot" : "")
@@ -921,14 +930,14 @@ PluginComponent {
                         // hidden (not removed) when there is nothing to do: the tile keeps its
                         // size from "update found" through installing to "restart".
                         DButton {
-                            readonly property bool active: root.osInstalled !== "" || root.osAvailable !== ""
+                            readonly property bool active: root.osReady !== "" || root.osAvailable !== ""
                             width: Math.max(implicitWidth, osButtonWidest.implicitWidth)
                             opacity: active ? 1 : 0
                             enabled: active && !root.osInstalling
-                            text: root.osInstalled ? "Restart" : root.osInstalling ? "Updating"
+                            text: root.osReady ? "Restart" : root.osInstalling ? "Updating"
                                 : root.osInstallError ? "Retry" : "Install"
-                            iconName: root.osInstalled ? "restart_alt" : root.osInstalling ? "downloading" : "download"
-                            onClicked: root.osInstalled ? Quickshell.execDetached(["systemctl", "reboot"]) : root.installOs()
+                            iconName: root.osReady ? "restart_alt" : root.osInstalling ? "downloading" : "download"
+                            onClicked: root.osReady ? Quickshell.execDetached(["systemctl", "reboot"]) : root.installOs()
                         }
 
                         DButton {
