@@ -1,0 +1,31 @@
+# /usr has a block the error correction could not repair: mark this version bad and restart
+# into the other one after 30 seconds, with a countdown in Tungsten Guard
+# (/usr/lib/tungsten/usr-corrupt). Started by udev on dm-verity's corruption event
+# (90-tungsten-usr-corrupt.rules); RemainAfterExit keeps it to once per boot.
+[Unit]
+Description=Restart into the previous version after /usr corruption
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/tungsten/usr-corrupt
+TimeoutStartSec=5min
+MemoryDenyWriteExecute=yes
+# Sandbox: renames a UKI on the ESP, writes Guard's state and asks systemd to reboot.
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectHome=yes
+PrivateTmp=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

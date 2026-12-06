@@ -721,8 +721,11 @@ CMDLINE=(
   # kept in memory and written with other updates, not as a write of their own each time)
   # FEC: in the usr-verity partition after the hashes; its partition UUID is the second half
   # of the root hash, so the path is known here whichever slot (A or B) the update lands in.
+  # No panic-on-corruption: a block the FEC cannot repair fails with an I/O error (never the
+  # altered data), and tungsten-usr-corrupt.service marks the version bad, warns in Tungsten
+  # Guard and restarts into the other version 30 seconds later.
   usrhash="$VERITY_HASH"
-  systemd.verity_usr_options=panic-on-corruption,fec-device=/dev/disk/by-partuuid/$UUID_VERITY,fec-offset=$FEC_OFFSET,fec-roots=$FEC_ROOTS
+  systemd.verity_usr_options=fec-device=/dev/disk/by-partuuid/$UUID_VERITY,fec-offset=$FEC_OFFSET,fec-roots=$FEC_ROOTS
   mount.usrfstype=erofs mount.usrflags=ro
   root=/dev/mapper/root rootfstype=ext4 rootflags=nosuid,nodev,noexec,lazytime rw
   rd.emergency=halt rd.shell=0 systemd.ssh_auto=no audit_backlog_limit=8192
@@ -735,8 +738,8 @@ CMDLINE=(
   randomize_kstack_offset=on hash_pointers=always vsyscall=none vdso32=0
   oops=panic debugfs=off zswap.enabled=0
   # Reboot at once on a panic from the first moment (kernel.panic=-1 only applies once
-  # sysctl has run; before that the kernel's default waits forever): a /usr corruption
-  # (panic-on-corruption) or an oops early in boot reboots, so boot counting can fall back.
+  # sysctl has run; before that the kernel's default waits forever): an oops early in boot
+  # reboots, so boot counting can fall back.
   panic=-1
   # Plain kCFI everywhere, as on AMD (no IBT there). On Intel with IBT the default is
   # paranoid FineIBT, whose ITS thunks break plain retpoline calls such as __efi_call:

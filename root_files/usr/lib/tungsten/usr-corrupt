@@ -1,0 +1,56 @@
+#!/bin/bash
+# dm-verity found a block of /usr that the error correction data could not repair: the
+# kernel returns an I/O error for it (never the altered data) and sends a uevent, on which
+# udev starts tungsten-usr-corrupt.service (90-tungsten-usr-corrupt.rules), once per boot.
+#
+# With another version installed (the A/B slot): this version's UKI is marked bad (boot
+# counting's "+0", which systemd-boot sorts after every good entry, until an update replaces
+# it), Tungsten Guard counts down, and the system restarts into the other version after
+# DELAY seconds. Without one, restarting would come back to the same damaged files: Guard
+# only warns, and the next update replaces them.
+# State for Guard: /run/tungsten-guard/corruption.json
+set -uo pipefail
+DELAY=30
+STATUS=/run/tungsten-guard/corruption.json
+
+cur=$(. /usr/lib/os-release; echo "${IMAGE_VERSION:-unknown}")
+echo "/usr is corrupted: dm-verity found a block of TungstenOS $cur it cannot repair"
+
+# The booted entry and the newest other TungstenOS entry that is not marked bad.
+entries=$(bootctl list --json=short 2>/dev/null) || entries='[]'
+self=$(jq -r '.[] | select(.isSelected == true) | .path // empty' <<<"$entries" 2>/dev/null)
+fallback=$(jq -r '[.[] | select((.id // "") | startswith("tungsten_"))
+    | select(.isSelected != true) | select((.triesLeft // 1) > 0)]
+  | sort_by(.id) | last | .id // empty' <<<"$entries" 2>/dev/null)
+fallback_ver=$(sed -nE 's/^tungsten_([0-9]{12}).*/\1/p' <<<"$fallback")
+
+reboot_at=null
+if [ -n "$fallback_ver" ] && [[ $self == */EFI/Linux/tungsten_*.efi ]] && [ -f "$self" ]; then
+  # tungsten_<v>.efi or tungsten_<v>+<left>-<done>.efi becomes tungsten_<v>+0[-<done>].efi
+  name=${self##*/}; base=${name%.efi}; counter=
+  [[ $base == *+* ]] && counter=${base#*+} && base=${base%%+*}
+  done_part=; [[ $counter == *-* ]] && done_part=-${counter#*-}
+  bad=${self%/*}/$base+0$done_part.efi
+  if mv -f "$self" "$bad"; then
+    echo "Marked $name bad ($(basename "$bad")); the next boot starts $fallback_ver"
+    reboot_at=$(( $(date +%s) + DELAY ))
+  else
+    echo "Could not mark $name bad; not restarting" >&2
+    fallback_ver=
+  fi
+else
+  echo "No other TungstenOS version to start; the next update replaces the damaged files"
+  fallback_ver=
+fi
+
+mkdir -p "${STATUS%/*}"
+tmp=$(mktemp "${STATUS%/*}/.corruption.XXXXXX")
+jq -n --arg version "$cur" --arg fallback "$fallback_ver" --argjson reboot_at "$reboot_at" \
+  '{version: $version, fallback: (if $fallback == "" then null else $fallback end), reboot_at: $reboot_at}' > "$tmp"
+chmod 0644 "$tmp"
+mv -f "$tmp" "$STATUS"
+
+[ "$reboot_at" = null ] && exit 0
+sleep "$DELAY"
+echo "Restarting into TungstenOS $fallback_ver"
+systemctl reboot

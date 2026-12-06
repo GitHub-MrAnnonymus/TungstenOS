@@ -1,0 +1,5 @@
+# dm-verity found a block of /usr it could not repair with the error correction data: it
+# returns an I/O error for the block and sends this change event. systemd starts a unit
+# listed in SYSTEMD_WANTS when the property appears on a device that is already up, and
+# only if the unit is not active yet, so many events start tungsten-usr-corrupt once.
+ACTION=="change", SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_VERITY_ERR_BLOCK_NR}=="?*", ATTR{dm/name}=="usr", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tungsten-usr-corrupt.service"

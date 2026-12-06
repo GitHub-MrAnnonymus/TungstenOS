@@ -1307,6 +1307,31 @@ dev_list_all_dev_nodes(tungsten_usr_verify_t)
 storage_raw_read_fixed_disk(tungsten_usr_verify_t)
 logging_send_syslog_msg(tungsten_usr_verify_t)
 
+# Restarts into the other version after /usr corruption (/usr/lib/tungsten/usr-corrupt,
+# tungsten-usr-corrupt.service, started by udev): reads the boot entries (bootctl: the ESP,
+# EFI variables), renames the corrupted version's UKI on the ESP to mark it bad, writes
+# Tungsten Guard's state and asks systemd to reboot.
+type tungsten_usr_corrupt_t;
+type tungsten_usr_corrupt_exec_t;
+init_daemon_domain(tungsten_usr_corrupt_t, tungsten_usr_corrupt_exec_t)
+allow tungsten_usr_corrupt_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_usr_corrupt_t self:unix_stream_socket create_stream_socket_perms;
+corecmd_exec_bin(tungsten_usr_corrupt_t)
+corecmd_exec_shell(tungsten_usr_corrupt_t)
+files_read_etc_files(tungsten_usr_corrupt_t)
+files_read_usr_files(tungsten_usr_corrupt_t)
+files_search_boot(tungsten_usr_corrupt_t)
+files_search_runtime(tungsten_usr_corrupt_t)
+miscfiles_read_localization(tungsten_usr_corrupt_t)
+kernel_read_system_state(tungsten_usr_corrupt_t)
+dev_read_sysfs(tungsten_usr_corrupt_t)
+dev_read_urand(tungsten_usr_corrupt_t)
+fs_read_efivarfs_files(tungsten_usr_corrupt_t)
+fs_manage_dos_files(tungsten_usr_corrupt_t)
+init_stream_connect(tungsten_usr_corrupt_t)
+systemd_start_power_units(tungsten_usr_corrupt_t)
+logging_send_syslog_msg(tungsten_usr_corrupt_t)
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no
@@ -1867,6 +1892,8 @@ gen_require(`
 	type udev_t;
 ')
 manage_files_pattern(udev_t, tungsten_guard_runtime_t, tungsten_guard_runtime_t)
+# The /usr corruption handler (usr-corrupt) writes corruption.json for the widget.
+manage_files_pattern(tungsten_usr_corrupt_t, tungsten_guard_runtime_t, tungsten_guard_runtime_t)
 # The session locks and unlocks the ports by starting and stopping
 # tungsten-usb-lock.service (Tungsten Guard, the screen lock, the first login). systemd
 # checks the caller against the unit file label before polkit, and user_t may not manage

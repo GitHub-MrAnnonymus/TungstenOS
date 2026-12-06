@@ -62,6 +62,7 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 # Turns unused Wi-Fi and Bluetooth off (tungsten_radio_timeout_t, tungsten.te).
 /usr/lib/tungsten/radio-timeout		--	gen_context(system_u:object_r:tungsten_radio_timeout_exec_t)
 /usr/lib/tungsten/usr-verify	--	gen_context(system_u:object_r:tungsten_usr_verify_exec_t)
+/usr/lib/tungsten/usr-corrupt	--	gen_context(system_u:object_r:tungsten_usr_corrupt_exec_t)
 # Update signature verification with Sequoia (gpg/gpg2 wrapper, PATH of the sysupdate services).
 /usr/lib/tungsten/sq(/.*)?				gen_context(system_u:object_r:bin_t)
 /usr/lib/glycin-loaders(/.*)?				gen_context(system_u:object_r:bin_t)

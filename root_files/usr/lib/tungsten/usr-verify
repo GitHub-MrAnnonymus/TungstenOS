@@ -2,9 +2,9 @@
 # Reads all of /usr once, through dm-verity, before a new version counts as good, as Android's
 # update_verifier reads a new system after an update: every block is checked against the
 # signed root hash, and a damaged one is repaired from the error correction data (logged by
-# the kernel as "verity-fec: ... corrected N errors"). A block beyond repair stops the boot
-# from counting as good (panic-on-corruption reboots; with I/O errors this script fails), so
-# boot counting falls back to the previous version.
+# the kernel as "verity-fec: ... corrected N errors"). A block beyond repair fails the read,
+# so the boot does not count as good, and its corruption event starts tungsten-usr-corrupt
+# (marks this version bad, restarts into the other one).
 # tungsten-usr-verify.service runs it only on boots that still count (boot-complete.target).
 set -euo pipefail
 dev=$(readlink -f /dev/mapper/usr)
