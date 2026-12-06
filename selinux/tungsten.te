@@ -1334,7 +1334,10 @@ systemd_start_power_units(tungsten_usr_corrupt_t)
 # buffer, which it does not need (permissive run in the VM, 2026-12-05).
 init_read_state(tungsten_usr_corrupt_t)
 kernel_getattr_proc(tungsten_usr_corrupt_t)
-dontaudit tungsten_usr_corrupt_t self:capability net_admin;
+dontaudit tungsten_usr_corrupt_t self:capability { net_admin sys_ptrace };
+# With a session open, systemctl reboot/poweroff goes through logind (shutdown inhibitors).
+dbus_system_bus_client(tungsten_usr_corrupt_t)
+systemd_dbus_chat_logind(tungsten_usr_corrupt_t)
 logging_send_syslog_msg(tungsten_usr_corrupt_t)
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
