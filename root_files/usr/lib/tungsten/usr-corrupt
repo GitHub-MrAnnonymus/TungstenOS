@@ -6,9 +6,11 @@
 # With another version installed (the A/B slot): this version's UKI is marked bad (boot
 # counting's "+0", which systemd-boot sorts after every good entry, until an update replaces
 # it), Tungsten Guard counts down, and the system restarts into the other version after
-# DELAY seconds. Without one, restarting would come back to the same damaged files: Guard
-# only warns, and the next update replaces them.
-# State for Guard: /run/tungsten-guard/corruption.json
+# DELAY seconds. Without one (or if the UKI cannot be marked), it powers off instead: fail
+# closed. A program that cannot read a file may carry on without it (a unit's sandboxing
+# drop-in, a polkit rule), so the system does not keep running on damaged system files, as
+# it did not with panic-on-corruption; restarting would only come back to the same files.
+# State for Guard: /run/tungsten-guard/corruption.json {version, fallback, action, at}
 set -uo pipefail
 DELAY=30
 STATUS=/run/tungsten-guard/corruption.json
@@ -24,7 +26,7 @@ fallback=$(jq -r '[.[] | select((.id // "") | startswith("tungsten_"))
   | sort_by(.id) | last | .id // empty' <<<"$entries" 2>/dev/null)
 fallback_ver=$(sed -nE 's/^tungsten_([0-9]{12}).*/\1/p' <<<"$fallback")
 
-reboot_at=null
+action=poweroff
 if [ -n "$fallback_ver" ] && [[ $self == */EFI/Linux/tungsten_*.efi ]] && [ -f "$self" ]; then
   # tungsten_<v>.efi or tungsten_<v>+<left>-<done>.efi becomes tungsten_<v>+0[-<done>].efi
   name=${self##*/}; base=${name%.efi}; counter=
@@ -33,24 +35,29 @@ if [ -n "$fallback_ver" ] && [[ $self == */EFI/Linux/tungsten_*.efi ]] && [ -f "
   bad=${self%/*}/$base+0$done_part.efi
   if mv -f "$self" "$bad"; then
     echo "Marked $name bad ($(basename "$bad")); the next boot starts $fallback_ver"
-    reboot_at=$(( $(date +%s) + DELAY ))
+    action=reboot
   else
-    echo "Could not mark $name bad; not restarting" >&2
+    echo "Could not mark $name bad" >&2
     fallback_ver=
   fi
 else
-  echo "No other TungstenOS version to start; the next update replaces the damaged files"
   fallback_ver=
 fi
+[ "$action" = poweroff ] && echo "No other TungstenOS version to start: powering off (reinstall TungstenOS)"
+at=$(( $(date +%s) + DELAY ))
 
 mkdir -p "${STATUS%/*}"
 tmp=$(mktemp "${STATUS%/*}/.corruption.XXXXXX")
-jq -n --arg version "$cur" --arg fallback "$fallback_ver" --argjson reboot_at "$reboot_at" \
-  '{version: $version, fallback: (if $fallback == "" then null else $fallback end), reboot_at: $reboot_at}' > "$tmp"
+jq -n --arg version "$cur" --arg fallback "$fallback_ver" --arg action "$action" --argjson at "$at" \
+  '{version: $version, fallback: (if $fallback == "" then null else $fallback end), action: $action, at: $at}' > "$tmp"
 chmod 0644 "$tmp"
 mv -f "$tmp" "$STATUS"
 
-[ "$reboot_at" = null ] && exit 0
 sleep "$DELAY"
-echo "Restarting into TungstenOS $fallback_ver"
-systemctl reboot
+if [ "$action" = reboot ]; then
+  echo "Restarting into TungstenOS $fallback_ver"
+  systemctl reboot
+else
+  echo "Powering off: /usr is damaged and no other version is installed"
+  systemctl poweroff
+fi

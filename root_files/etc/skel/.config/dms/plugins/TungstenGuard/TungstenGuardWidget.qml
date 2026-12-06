@@ -22,11 +22,13 @@ PluginComponent {
     property var blocked: []          // newest first, at most 20
     property var usb: null            // /run/tungsten-guard/usb.json (usb-lock)
     // /usr has a block the error correction could not repair (/run/tungsten-guard/corruption.json,
-    // usr-corrupt as root): {version, fallback, reboot_at}. With a fallback the system restarts
-    // into it at reboot_at; the notification counts down.
+    // usr-corrupt as root): {version, fallback, action, at}. At "at" the system restarts into
+    // the fallback (action "reboot") or, without one, powers off (fail closed); the
+    // notification counts down.
     property var corruption: null
     property int nowSecs: 0
-    readonly property int corruptionLeft: corruption?.reboot_at ? Math.max(0, corruption.reboot_at - nowSecs) : -1
+    readonly property int corruptionLeft: corruption?.at ? Math.max(0, corruption.at - nowSecs) : -1
+    readonly property bool corruptionReboot: corruption?.action === "reboot"
     property string corruptionNoteId: ""
     // Startup entries changed since accepted (/run/tungsten-guard/persist-<uid>.json, written
     // by persist-watch as root); accepting asks for the administrator (run0 tungsten-persist).
@@ -628,9 +630,10 @@ PluginComponent {
     function corruptionText() {
         if (!corruption)
             return "";
-        if (!corruption.fallback)
-            return "TungstenOS " + corruption.version + " has damaged system files it could not repair. "
-                 + "No other version is installed to restart into; the next update replaces them.";
+        if (!corruptionReboot)
+            return "Shutting down in " + corruptionLeft + " s. Save your work. TungstenOS " + corruption.version
+                 + " has damaged system files it could not repair, and no other version is installed to "
+                 + "restart into. Reinstall TungstenOS.";
         return "Restarting into the previous version (" + corruption.fallback + ") in " + corruptionLeft
              + " s. Save your work. TungstenOS " + corruption.version + " has damaged system files it could not repair. "
              + "The previous version may ask for the recovery key.";
@@ -988,10 +991,9 @@ PluginComponent {
                         detail: root.corruptionText()
 
                         DButton {
-                            visible: !!root.corruption?.fallback
-                            text: "Restart now"
-                            iconName: "restart_alt"
-                            onClicked: Quickshell.execDetached(["systemctl", "reboot"])
+                            text: root.corruptionReboot ? "Restart now" : "Shut down now"
+                            iconName: root.corruptionReboot ? "restart_alt" : "power_settings_new"
+                            onClicked: Quickshell.execDetached(["systemctl", root.corruptionReboot ? "reboot" : "poweroff"])
                         }
                     }
 

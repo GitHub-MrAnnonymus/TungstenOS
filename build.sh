@@ -723,7 +723,7 @@ CMDLINE=(
   # of the root hash, so the path is known here whichever slot (A or B) the update lands in.
   # No panic-on-corruption: a block the FEC cannot repair fails with an I/O error (never the
   # altered data), and tungsten-usr-corrupt.service marks the version bad, warns in Tungsten
-  # Guard and restarts into the other version 30 seconds later.
+  # Guard and restarts into the other version 30 seconds later (powers off without one).
   usrhash="$VERITY_HASH"
   systemd.verity_usr_options=fec-device=/dev/disk/by-partuuid/$UUID_VERITY,fec-offset=$FEC_OFFSET,fec-roots=$FEC_ROOTS
   mount.usrfstype=erofs mount.usrflags=ro
