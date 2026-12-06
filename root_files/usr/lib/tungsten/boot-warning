@@ -28,6 +28,8 @@ SECUREBOOT=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e09803
 # The boot entry systemd-boot started (UTF-16 after the attributes): tungsten_<version>...
 SELECTED=/sys/firmware/efi/efivars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
+# Plain ASCII only in what is sent: Plymouth's text renderer decodes UTF-8 by the locale,
+# and the initramfs runs in the C locale (a · came out as a box).
 send() { plymouth display-message --text="tungsten-warning:$1"; }
 
 # show KIND TEXT DETAILS BEFORE KEY AFTER [PROGRESS]
@@ -97,9 +99,9 @@ countdown_secureboot() {
   keyfile=$(mktemp)
   wait_key $' \n' > "$keyfile" &
   pid=$!
-  show secureboot "$TEXT_SECUREBOOT" "" "Continuing in $total s ·" space "to pause" 100
+  show secureboot "$TEXT_SECUREBOOT" "" "Continuing in $total s" space "to pause" 100
   for (( left = total; left > 0; left-- )); do
-    update "Continuing in $left s ·" space "to pause" $(( left * 100 / total ))
+    update "Continuing in $left s" space "to pause" $(( left * 100 / total ))
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       kill -0 "$pid" 2>/dev/null || break 2
       sleep 0.1
@@ -112,7 +114,7 @@ countdown_secureboot() {
   else
     key=$(<"$keyfile")
     if [ "$key" = " " ]; then
-      update "Paused ·" enter "to continue"
+      update "Paused" enter "to continue"
       wait_key $'\n' > /dev/null
     fi
   fi
@@ -141,7 +143,7 @@ case "${1:-}" in
         else
           # Still that version (or unknown): every boot, as it runs on damaged files.
           show broken "$(text_broken "$version")" \
-            "damaged $version / no other version starts" "" enter "to continue anyway · hold the power button to turn off"
+            "damaged $version / no other version starts" "" enter "to continue anyway, or hold the power button to turn off"
           wait_key $'\n' > /dev/null
           hide
         fi ;;
@@ -175,9 +177,9 @@ case "${1:-}" in
           "damaged 202612060125 / running 202612060058" "" enter "to continue" ;;
       broken)
         show broken "$(text_broken 202612060125)" \
-          "damaged 202612060125 / no other version starts" "" enter "to continue anyway · hold the power button to turn off" ;;
+          "damaged 202612060125 / no other version starts" "" enter "to continue anyway, or hold the power button to turn off" ;;
       secureboot)
-        show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s ·" space "to pause" 72 ;;
+        show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s" space "to pause" 72 ;;
       *) echo "usage: boot-warning demo damaged|broken|secureboot" >&2; exit 2 ;;
     esac ;;
   hide) hide ;;
