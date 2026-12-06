@@ -3,11 +3,16 @@
 # the cell with the filament in the warning's colour, a headline, an explanation and the key
 # to press. A screen goes to Plymouth as several messages, each under its 255-byte limit.
 #
-#   boot-warning boot     in the initrd, before the disk unlocks (tungsten-boot-warning.service):
-#                         /usr was found damaged on an earlier boot (the record usr-corrupt
-#                         leaves in an EFI variable): the red screen until Enter, then the
-#                         record is cleared. Otherwise, with Secure Boot off: the amber screen,
-#                         10 s unless Space pauses it, then Enter.
+#   boot-warning boot     in the initrd, before the disk unlocks (tungsten-boot-warning.service),
+#                         from the record usr-corrupt leaves in an EFI variable:
+#                         damaged  restarted into the other version: the red screen once, until
+#                                  Enter (Tungsten Guard then shows the version set aside, as
+#                                  long as it is on the ESP)
+#                         broken   powered off, nothing to fall back to: the red screen until
+#                                  Enter on every boot of that version; cleared once another
+#                                  version boots (reinstalled or updated)
+#                         Otherwise, with Secure Boot off: the amber screen, 10 s unless Space
+#                         pauses it, then Enter.
 #   boot-warning now reboot|poweroff VERSION FALLBACK SECONDS
 #                         from usr-corrupt while the splash still shows (corruption found
 #                         during startup): the red screen counting down to the restart or
@@ -20,6 +25,8 @@ set -uo pipefail
 # or broken (powered off, nothing to fall back to), version=, fallback=.
 RECORD=/sys/firmware/efi/efivars/TungstenBootWarning-6b3b6d0e-2f53-4a43-9a4e-3c1f0d7e5b21
 SECUREBOOT=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+# The boot entry systemd-boot started (UTF-16 after the attributes): tungsten_<version>...
+SELECTED=/sys/firmware/efi/efivars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
 send() { plymouth display-message --text="tungsten-warning:$1"; }
 
@@ -74,6 +81,10 @@ record_clear() {
   rm -f "$RECORD"
 }
 
+booting_version() {
+  tail -c +5 "$SELECTED" 2>/dev/null | tr -d '\0' | sed -nE 's/^tungsten_([0-9]{12}).*/\1/p'
+}
+
 secureboot_off() {
   [ -e "$SECUREBOOT" ] || return 1          # no EFI (or no Secure Boot support): nothing to say
   [ "$(tail -c 1 "$SECUREBOOT" | tr -d '\0')" != $'\001' ]
@@ -123,11 +134,17 @@ case "${1:-}" in
         record_clear
         hide ;;
       broken)
-        show broken "$(text_broken "$version")" \
-          "damaged $version · no other version starts" "" enter "to continue anyway · hold the power button to turn off"
-        wait_key $'\n' > /dev/null
-        record_clear
-        hide ;;
+        booting=$(booting_version)
+        if [ -n "$booting" ] && [ "$booting" != "$version" ]; then
+          # Another version starts: reinstalled or updated, the damaged one is gone.
+          record_clear
+        else
+          # Still that version (or unknown): every boot, as it runs on damaged files.
+          show broken "$(text_broken "$version")" \
+            "damaged $version · no other version starts" "" enter "to continue anyway · hold the power button to turn off"
+          wait_key $'\n' > /dev/null
+          hide
+        fi ;;
       *)
         [ -n "$kind" ] && record_clear       # a record this version does not know
         # Not on the live system, which may well boot without Secure Boot.

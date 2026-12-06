@@ -331,6 +331,10 @@ PluginComponent {
     readonly property string logKey: "logseal:off"
     readonly property bool logWarn: hw !== null && hw?.log_sealed === false && !isDismissed(logKey)
     readonly property bool hwProblem: sbWarn || diskWarn || verifyWarn || sbdbWarn || logWarn || persistWarn
+    // TungstenOS versions boot counting marks bad (failed starts, or damaged /usr): no
+    // fallback until an update replaces them (guard-check: os.set_aside).
+    readonly property var osSetAside: status?.os?.set_aside ?? []
+    readonly property bool osWarn: osSetAside.length > 0
                                       || flatpakPermWarn || flatpakHeldWarn
     readonly property var history: blocked.filter(e => e.time > clearedTime)
     // Blocked programs within the last day keep the shield on alert, until cleared.
@@ -369,7 +373,7 @@ PluginComponent {
     function stateIcon() {
         if (corruption)
             return "report";
-        if (dbxUpdate || recentBlock || hwProblem)
+        if (dbxUpdate || recentBlock || hwProblem || osWarn)
             return "gpp_maybe";
         if (updateCount > 0)
             return "security_update_good";
@@ -379,7 +383,7 @@ PluginComponent {
     function stateColor() {
         if (corruption)
             return Theme.error;
-        if (dbxUpdate || recentBlock || hwProblem)
+        if (dbxUpdate || recentBlock || hwProblem || osWarn)
             return Theme.warning;
         if (updateCount > 0)
             return Theme.primary;
@@ -772,7 +776,7 @@ PluginComponent {
             return "System files damaged";
         if (!status)
             return "Waiting for the first check";
-        if (hwProblem || dbxUpdate || recentBlock)
+        if (hwProblem || dbxUpdate || recentBlock || osWarn)
             return "Needs attention";
         if (updateCount > 0)
             return updateCount === 1 ? "1 update" : updateCount + " updates";
@@ -899,7 +903,7 @@ PluginComponent {
                         DIcon {
                             name: root.stateIcon()
                             size: Theme.iconSize * 2.2
-                            color: (root.hwProblem || root.dbxUpdate || root.recentBlock) ? Theme.warning : Theme.primary
+                            color: (root.hwProblem || root.dbxUpdate || root.recentBlock || root.osWarn) ? Theme.warning : Theme.primary
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
@@ -1043,6 +1047,14 @@ PluginComponent {
                             text: "Updating"
                             iconName: "downloading"
                         }
+                    }
+
+                    Tile {
+                        visible: root.osSetAside.length > 0 && root.corruption === null
+                        icon: "report"
+                        tint: Theme.warning
+                        title: "TungstenOS " + root.osSetAside.join(", ") + " set aside"
+                        detail: "It failed to start or its system files are damaged, so this computer starts the other version and has no fallback. The next update replaces it."
                     }
 
                     // tungsten-channel: which builds this machine updates to.
