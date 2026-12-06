@@ -1288,6 +1288,25 @@ optional_policy(`
 	bluetooth_dbus_chat(tungsten_radio_timeout_t)
 ')
 
+# Reads all of /usr once on the first boots of a new version (/usr/lib/tungsten/usr-verify,
+# tungsten-usr-verify.service): the verified /usr device and its size in sysfs. Raw disk read
+# covers every device-mapper device (all fixed_disk_device_t, the decrypted root too); the
+# unit's device cgroup (DeviceAllow=/dev/mapper/usr) narrows it to /usr.
+type tungsten_usr_verify_t;
+type tungsten_usr_verify_exec_t;
+init_daemon_domain(tungsten_usr_verify_t, tungsten_usr_verify_exec_t)
+allow tungsten_usr_verify_t self:fifo_file rw_fifo_file_perms;
+corecmd_exec_bin(tungsten_usr_verify_t)
+corecmd_exec_shell(tungsten_usr_verify_t)
+files_read_etc_files(tungsten_usr_verify_t)
+files_read_usr_files(tungsten_usr_verify_t)
+miscfiles_read_localization(tungsten_usr_verify_t)
+kernel_read_system_state(tungsten_usr_verify_t)
+dev_read_sysfs(tungsten_usr_verify_t)
+dev_list_all_dev_nodes(tungsten_usr_verify_t)
+storage_raw_read_fixed_disk(tungsten_usr_verify_t)
+logging_send_syslog_msg(tungsten_usr_verify_t)
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no

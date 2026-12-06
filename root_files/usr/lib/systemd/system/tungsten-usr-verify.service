@@ -1,0 +1,47 @@
+# A new version counts as good only once all of /usr has been read and verified
+# (/usr/lib/tungsten/usr-verify). Pulled in through boot-complete.target, which systemd
+# starts only on boots that still count (systemd-bless-boot), so it runs on the first boots
+# of a new version and never once the version is good.
+[Unit]
+Description=Verify all of /usr before the new version counts as good
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/tungsten/usr-verify
+# Low priority, but not idle: the read has to finish before the boot counts as good.
+Nice=19
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryDenyWriteExecute=yes
+# Sandbox: reads the verified /usr device (root owns it: no capabilities needed) and sysfs.
+# Only that device: SELinux labels every device-mapper device alike (the decrypted root
+# too), so the device cgroup is what keeps it to /usr.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=/dev/mapper/usr r
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+UMask=0077
+
+[Install]
+RequiredBy=boot-complete.target

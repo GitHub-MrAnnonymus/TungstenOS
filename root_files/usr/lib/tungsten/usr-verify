@@ -1,0 +1,19 @@
+#!/bin/bash
+# Reads all of /usr once, through dm-verity, before a new version counts as good, as Android's
+# update_verifier reads a new system after an update: every block is checked against the
+# signed root hash, and a damaged one is repaired from the error correction data (logged by
+# the kernel as "verity-fec: ... corrected N errors"). A block beyond repair stops the boot
+# from counting as good (panic-on-corruption reboots; with I/O errors this script fails), so
+# boot counting falls back to the previous version.
+# tungsten-usr-verify.service runs it only on boots that still count (boot-complete.target).
+set -euo pipefail
+dev=$(readlink -f /dev/mapper/usr)
+[ -b "$dev" ] || { echo "No verified /usr device (/dev/mapper/usr), nothing to check"; exit 0; }
+size=$(( $(< "/sys/class/block/${dev##*/}/size") * 512 ))
+SECONDS=0
+# Direct I/O: 2 GB of reads would otherwise push the desktop's files out of the page cache.
+if ! dd if="$dev" of=/dev/null bs=1M iflag=direct status=none; then
+  echo "Reading /usr failed: a block is damaged beyond repair; this version will not count as good" >&2
+  exit 1
+fi
+echo "Read all of /usr ($(( size / 1048576 )) MiB) in ${SECONDS}s: every block matches the signed root hash"
