@@ -45,6 +45,7 @@ case "${1:-}" in
           "" "Continuing in 7 s ·" space "to pause" 72 ;;
       *) echo "usage: boot-warning demo damaged|broken|secureboot" >&2; exit 2 ;;
     esac ;;
-  hide) plymouth hide-message --text="tungsten-warning:" ;;
+  # Plymouth hides only a message whose text matches one it showed: the "show".
+  hide) plymouth hide-message --text="tungsten-warning:show" ;;
   *) echo "usage: boot-warning demo damaged|broken|secureboot | hide" >&2; exit 2 ;;
 esac

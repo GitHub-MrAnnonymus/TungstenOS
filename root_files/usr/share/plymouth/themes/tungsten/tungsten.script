@@ -152,7 +152,8 @@ Plymouth.SetHideMessageFunction(hide_message_cb);
 #   tungsten-warning:progress:<0-100>   fills the countdown bar (empty: no bar)
 #   tungsten-warning:show
 # After show, prompt and progress redraw it (the countdown). plymouth hide-message
-# --text=tungsten-warning: returns to the splash. Headlines and key caps are images (warn-*.png, Manrope SemiBold);
+# --text=tungsten-warning:show returns to the splash (Plymouth hides only a message whose
+# text matches one it showed). Headlines and key caps are images (warn-*.png, Manrope SemiBold);
 # the rest is text in the initramfs fonts (Plymouth.ttf: Manrope Medium, and JetBrains Mono).
 warn_shown = 0;
 warn_logo = Sprite();
