@@ -116,7 +116,7 @@ Plymouth.SetDisplayNormalFunction(display_normal_cb);
 
 fun message_cb(text) {
   if (String(text).SubString(0, 17) == "tungsten-warning:") {
-    warn_show(String(text).SubString(17, String(text).Length()));
+    warn_command(String(text).SubString(17, String(text).Length()));
     return;
   }
   global.message = text;
@@ -140,14 +140,19 @@ fun hide_message_cb(text) {
 Plymouth.SetHideMessageFunction(hide_message_cb);
 
 # --- Boot warnings ---
-# plymouth display-message --text="tungsten-warning:<kind>|<text>|<details>|<before>|<key>|<after>|<progress>"
-#   kind      damaged (red filament), broken (burnt-out filament), secureboot (amber)
-#   text      the explanation, wrapped to the screen here
-#   details   one line in the monospace font
-#   before, key, after   the prompt line: text, a key cap (enter, space or empty), text
-#   progress  0..100 (percent) fills the countdown bar, empty hides it
-# Sent again to update it (the countdown); plymouth hide-message --text=tungsten-warning:
-# returns to the splash. Headlines and key caps are images (warn-*.png, Manrope SemiBold);
+# A screen comes as several messages (plymouth display-message --text=...: at most 255 bytes
+# each), collected here and drawn on "show":
+#   tungsten-warning:begin:<kind>       damaged (red filament), broken (burnt-out filament),
+#                                       secureboot (amber); clears the previous screen
+#   tungsten-warning:text:<part>        the explanation, in parts appended as they come
+#                                       (wrapped to the screen here)
+#   tungsten-warning:details:<line>     one line in the monospace font
+#   tungsten-warning:prompt:<before>|<key>|<after>   the bottom line: text, a key cap
+#                                       (enter, space or empty), text
+#   tungsten-warning:progress:<0-100>   fills the countdown bar (empty: no bar)
+#   tungsten-warning:show
+# After show, prompt and progress redraw it (the countdown). plymouth hide-message
+# --text=tungsten-warning: returns to the splash. Headlines and key caps are images (warn-*.png, Manrope SemiBold);
 # the rest is text in the initramfs fonts (Plymouth.ttf: Manrope Medium, and JetBrains Mono).
 warn_shown = 0;
 warn_logo = Sprite();
@@ -226,10 +231,42 @@ fun warn_sized(name, sizes, target) {
   return Image("warn-" + name + "-" + h + ".png");
 }
 
-fun warn_show(fields) {
-  global.warn_fields = warn_split(fields, "|");
-  global.warn_shown = 1;
-  warn_layout();
+warn_kind = "";
+warn_body_text = "";
+warn_details = "";
+warn_prompt = warn_split("||", "|");
+warn_progress = "";
+
+fun warn_command(command) {
+  # <name>:<argument>, split at the first colon
+  len = String(command).Length();
+  colon = len;
+  for (i = 0; i < len; i++)
+    if (colon == len && String(command).CharAt(i) == ":")
+      colon = i;
+  name = String(command).SubString(0, colon);
+  arg = "";
+  if (colon < len)
+    arg = String(command).SubString(colon + 1, len);
+  if (name == "begin") {
+    global.warn_kind = arg;
+    global.warn_body_text = "";
+    global.warn_details = "";
+    global.warn_prompt = warn_split("||", "|");
+    global.warn_progress = "";
+  } else if (name == "text") {
+    global.warn_body_text = global.warn_body_text + arg;
+  } else if (name == "details") {
+    global.warn_details = arg;
+  } else if (name == "prompt") {
+    global.warn_prompt = warn_split(arg, "|");
+  } else if (name == "progress") {
+    global.warn_progress = arg;
+  } else if (name == "show") {
+    global.warn_shown = 1;
+  }
+  if (global.warn_shown && name != "begin" && name != "text")
+    warn_layout();
 }
 
 fun warn_hide() {
@@ -253,8 +290,8 @@ fun warn_hide() {
 }
 
 fun warn_layout() {
-  f = global.warn_fields;
-  kind = f[0];
+  kind = global.warn_kind;
+  prompt = global.warn_prompt;
   w = global.layout_w;
   h = global.layout_h;
   x0 = Window.GetX();
@@ -281,7 +318,7 @@ fun warn_layout() {
   else title = warn_sized("title-damaged", sizes, h * 0.07);
 
   # The explanation, wrapped to max_w.
-  words = warn_split(f[1], " ");
+  words = warn_split(global.warn_body_text, " ");
   n = 0;
   line = "";
   for (i = 0; i < words.count; i++) {
@@ -302,7 +339,7 @@ fun warn_layout() {
   }
   if (n > global.warn_body_max) n = global.warn_body_max;
   line_h = Math.Int(body_px * 1.6);
-  detail = warn_text(f[2], 0.55, 0.58, 0.62, mono_font);
+  detail = warn_text(global.warn_details, 0.55, 0.58, 0.62, mono_font);
 
   # The prompt line at the bottom: text, key cap, text.
   ksizes[0] = 28; ksizes[1] = 34; ksizes[2] = 40; ksizes[3] = 48;
@@ -310,30 +347,30 @@ fun warn_layout() {
   key_h = 0;
   key_w = 0;
   gap = Math.Int(body_px * 0.6);
-  before = warn_text(f[3], 0.93, 0.94, 0.95, body_font);
-  after = warn_text(f[5], 0.93, 0.94, 0.95, body_font);
-  if (f[4] != "") {
-    key = warn_sized("key-" + f[4], ksizes, h * 0.042);
+  before = warn_text(prompt[0], 0.93, 0.94, 0.95, body_font);
+  after = warn_text(prompt[2], 0.93, 0.94, 0.95, body_font);
+  if (prompt[1] != "") {
+    key = warn_sized("key-" + prompt[1], ksizes, h * 0.042);
     key_h = key.GetHeight();
     key_w = key.GetWidth();
   }
   row_h = Math.Max(key_h, before.GetHeight());
   row_y = y0 + h - Math.Int(h * 0.08) - row_h;
   row_w = before.GetWidth() + key_w + after.GetWidth();
-  if (f[3] != "" && key_w > 0) row_w = row_w + gap;
-  if (f[5] != "" && key_w > 0) row_w = row_w + gap;
+  if (prompt[0] != "" && key_w > 0) row_w = row_w + gap;
+  if (prompt[2] != "" && key_w > 0) row_w = row_w + gap;
   x = x0 + w / 2 - row_w / 2;
   global.warn_before.SetImage(before);
   global.warn_before.SetPosition(x, row_y + row_h / 2 - before.GetHeight() / 2, 20);
   global.warn_before.SetOpacity(1);
   x = x + before.GetWidth();
   if (key_w > 0) {
-    if (f[3] != "") x = x + gap;
+    if (prompt[0] != "") x = x + gap;
     global.warn_key.SetImage(key);
     global.warn_key.SetPosition(x, row_y + row_h / 2 - key_h / 2, 20);
     global.warn_key.SetOpacity(1);
     x = x + key_w;
-    if (f[5] != "") x = x + gap;
+    if (prompt[2] != "") x = x + gap;
   } else {
     global.warn_key.SetOpacity(0);
   }
@@ -342,7 +379,7 @@ fun warn_layout() {
   global.warn_after.SetOpacity(1);
 
   # The countdown bar above it.
-  progress = warn_number(f[6]);
+  progress = warn_number(global.warn_progress);
   bar_top = row_y;
   if (progress >= 0) {
     bar_w = Math.Int(Math.Min(w * 0.33, body_px * 22));
