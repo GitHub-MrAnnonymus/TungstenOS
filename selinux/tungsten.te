@@ -1343,7 +1343,7 @@ gen_require(`
 	type systemd_logind_t;
 ')
 allow systemd_logind_t tungsten_usr_corrupt_t:dir search;
-allow systemd_logind_t tungsten_usr_corrupt_t:file { getattr open read };
+allow systemd_logind_t tungsten_usr_corrupt_t:file read_file_perms;
 logging_send_syslog_msg(tungsten_usr_corrupt_t)
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
