@@ -627,6 +627,14 @@ PluginComponent {
         }
     }
 
+    // The notification shows two lines: the countdown and what to do. The tile has the rest.
+    function corruptionShort() {
+        if (!corruption)
+            return "";
+        return (corruptionReboot ? "Restarting into the previous version (" + corruption.fallback + ") in "
+                                 : "Shutting down in ") + corruptionLeft + " s. Save your work.";
+    }
+
     function corruptionText() {
         if (!corruption)
             return "";
@@ -644,9 +652,9 @@ PluginComponent {
         const args = ["notify-send", "--app-name=Tungsten Guard", "--icon=tungsten-guard",
                       "--hint=string:desktop-entry:tungsten-guard", "--urgency=critical"];
         if (corruptionNoteId) {
-            Quickshell.execDetached(args.concat(["--replace-id=" + corruptionNoteId, "/usr is corrupted", corruptionText()]));
+            Quickshell.execDetached(args.concat(["--replace-id=" + corruptionNoteId, "/usr is corrupted", corruptionShort()]));
         } else if (!corruptNotifyProc.running) {
-            corruptNotifyProc.command = args.concat(["--print-id", "/usr is corrupted", corruptionText()]);
+            corruptNotifyProc.command = args.concat(["--print-id", "/usr is corrupted", corruptionShort()]);
             corruptNotifyProc.running = true;
         }
     }
