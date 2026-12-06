@@ -18,16 +18,27 @@ STATUS=/run/tungsten-guard/corruption.json
 cur=$(. /usr/lib/os-release; echo "${IMAGE_VERSION:-unknown}")
 echo "/usr is corrupted: dm-verity found a block of TungstenOS $cur it cannot repair"
 
-# The booted entry and the newest other TungstenOS entry that is not marked bad.
-entries=$(bootctl list --json=short 2>/dev/null) || entries='[]'
-self=$(jq -r '.[] | select(.isSelected == true) | .path // empty' <<<"$entries" 2>/dev/null)
-fallback=$(jq -r '[.[] | select((.id // "") | startswith("tungsten_"))
-    | select(.isSelected != true) | select((.triesLeft // 1) > 0)]
-  | sort_by(.id) | last | .id // empty' <<<"$entries" 2>/dev/null)
-fallback_ver=$(sed -nE 's/^tungsten_([0-9]{12}).*/\1/p' <<<"$fallback")
+# The UKIs on the ESP, read directly (no bootctl: it would need to probe raw disks):
+# tungsten_<version>[+<tries left>[-<tries done>]].efi. The running one is this /usr's
+# version; "+0" (no tries left) means marked bad.
+LINUX=
+for d in /boot /efi; do [ -d "$d/EFI/Linux" ] && { LINUX=$d/EFI/Linux; break; }; done
+self= fallback_ver=
+if [ -n "$LINUX" ]; then
+  for f in "$LINUX"/tungsten_*.efi; do
+    [ -f "$f" ] || continue
+    name=${f##*/}; base=${name%.efi}; v=${base#tungsten_}; v=${v%%+*}
+    [[ $v =~ ^[0-9]{12}$ ]] || continue
+    if [ "$v" = "$cur" ]; then
+      self=$f
+    elif [[ $base != *+0 && $base != *+0-* ]] && [[ $v > $fallback_ver ]]; then
+      fallback_ver=$v   # the newest other version that is not marked bad
+    fi
+  done
+fi
 
 action=poweroff
-if [ -n "$fallback_ver" ] && [[ $self == */EFI/Linux/tungsten_*.efi ]] && [ -f "$self" ]; then
+if [ -n "$fallback_ver" ] && [ -n "$self" ]; then
   # tungsten_<v>.efi or tungsten_<v>+<left>-<done>.efi becomes tungsten_<v>+0[-<done>].efi
   name=${self##*/}; base=${name%.efi}; counter=
   [[ $base == *+* ]] && counter=${base#*+} && base=${base%%+*}

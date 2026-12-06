@@ -1308,9 +1308,9 @@ storage_raw_read_fixed_disk(tungsten_usr_verify_t)
 logging_send_syslog_msg(tungsten_usr_verify_t)
 
 # Restarts into the other version after /usr corruption (/usr/lib/tungsten/usr-corrupt,
-# tungsten-usr-corrupt.service, started by udev): reads the boot entries (bootctl: the ESP,
-# EFI variables), renames the corrupted version's UKI on the ESP to mark it bad, writes
-# Tungsten Guard's state and asks systemd to reboot.
+# tungsten-usr-corrupt.service, started by udev): lists the UKIs on the ESP and renames the
+# corrupted version's to mark it bad (no bootctl, which would probe raw disks), writes
+# Tungsten Guard's state and asks systemd to reboot or power off.
 type tungsten_usr_corrupt_t;
 type tungsten_usr_corrupt_exec_t;
 init_daemon_domain(tungsten_usr_corrupt_t, tungsten_usr_corrupt_exec_t)
@@ -1326,7 +1326,6 @@ miscfiles_read_localization(tungsten_usr_corrupt_t)
 kernel_read_system_state(tungsten_usr_corrupt_t)
 dev_read_sysfs(tungsten_usr_corrupt_t)
 dev_read_urand(tungsten_usr_corrupt_t)
-fs_read_efivarfs_files(tungsten_usr_corrupt_t)
 fs_manage_dos_files(tungsten_usr_corrupt_t)
 init_stream_connect(tungsten_usr_corrupt_t)
 systemd_start_power_units(tungsten_usr_corrupt_t)
@@ -1334,10 +1333,17 @@ systemd_start_power_units(tungsten_usr_corrupt_t)
 # buffer, which it does not need (permissive run in the VM, 2026-12-05).
 init_read_state(tungsten_usr_corrupt_t)
 kernel_getattr_proc(tungsten_usr_corrupt_t)
+kernel_read_kernel_sysctls(tungsten_usr_corrupt_t)
 dontaudit tungsten_usr_corrupt_t self:capability { net_admin sys_ptrace };
 # With a session open, systemctl reboot/poweroff goes through logind (shutdown inhibitors).
 dbus_system_bus_client(tungsten_usr_corrupt_t)
 systemd_dbus_chat_logind(tungsten_usr_corrupt_t)
+# logind looks up the caller of a reboot or power-off request in /proc.
+gen_require(`
+	type systemd_logind_t;
+')
+allow systemd_logind_t tungsten_usr_corrupt_t:dir search;
+allow systemd_logind_t tungsten_usr_corrupt_t:file { getattr open read };
 logging_send_syslog_msg(tungsten_usr_corrupt_t)
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
