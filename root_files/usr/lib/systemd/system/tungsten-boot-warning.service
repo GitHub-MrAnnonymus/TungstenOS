@@ -7,7 +7,9 @@ DefaultDependencies=no
 ConditionPathExists=/etc/initrd-release
 After=plymouth-start.service systemd-udev-trigger.service
 Wants=cryptsetup-pre.target
-Before=cryptsetup-pre.target
+# Before the root partition's unlock itself too, not only the target it waits for: the
+# passphrase prompt must not come up while a warning waits for Enter.
+Before=cryptsetup-pre.target systemd-cryptsetup@root.service sysinit.target
 
 [Service]
 Type=oneshot

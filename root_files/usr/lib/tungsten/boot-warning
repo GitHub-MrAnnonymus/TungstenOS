@@ -129,7 +129,7 @@ case "${1:-}" in
     case "$kind" in
       damaged)
         show damaged "$(text_damaged "$version" "$fallback")" \
-          "damaged $version · running $fallback" "" enter "to continue"
+          "damaged $version / running $fallback" "" enter "to continue"
         wait_key $'\n' > /dev/null
         record_clear
         hide ;;
@@ -141,7 +141,7 @@ case "${1:-}" in
         else
           # Still that version (or unknown): every boot, as it runs on damaged files.
           show broken "$(text_broken "$version")" \
-            "damaged $version · no other version starts" "" enter "to continue anyway · hold the power button to turn off"
+            "damaged $version / no other version starts" "" enter "to continue anyway · hold the power button to turn off"
           wait_key $'\n' > /dev/null
           hide
         fi ;;
@@ -157,11 +157,11 @@ case "${1:-}" in
     [[ $seconds =~ ^[0-9]+$ ]] && (( seconds > 0 )) || seconds=30
     if [ "$action" = reboot ]; then
       show damaged "TungstenOS $version found damaged files it could not repair, so it was set aside. Your computer restarts into the previous version, $fallback." \
-        "damaged $version · next $fallback" "Restarting in $seconds s" "" "" 100
+        "damaged $version / next $fallback" "Restarting in $seconds s" "" "" 100
       what=Restarting
     else
       show broken "TungstenOS $version has damaged files it cannot repair, and no other version is installed to start instead. It shuts down rather than run on them. Reinstall TungstenOS from a USB drive." \
-        "damaged $version · no other version starts" "Shutting down in $seconds s" "" "" 100
+        "damaged $version / no other version starts" "Shutting down in $seconds s" "" "" 100
       what="Shutting down"
     fi
     for (( left = seconds; left > 0; left-- )); do
@@ -172,10 +172,10 @@ case "${1:-}" in
     case "${2:-}" in
       damaged)
         show damaged "$(text_damaged 202612060125 202612060058)" \
-          "damaged 202612060125 · running 202612060058" "" enter "to continue" ;;
+          "damaged 202612060125 / running 202612060058" "" enter "to continue" ;;
       broken)
         show broken "$(text_broken 202612060125)" \
-          "damaged 202612060125 · no other version starts" "" enter "to continue anyway · hold the power button to turn off" ;;
+          "damaged 202612060125 / no other version starts" "" enter "to continue anyway · hold the power button to turn off" ;;
       secureboot)
         show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s ·" space "to pause" 72 ;;
       *) echo "usage: boot-warning demo damaged|broken|secureboot" >&2; exit 2 ;;
