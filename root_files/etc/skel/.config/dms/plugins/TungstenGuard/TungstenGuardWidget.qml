@@ -21,6 +21,13 @@ PluginComponent {
     property var status: null
     property var blocked: []          // newest first, at most 20
     property var usb: null            // /run/tungsten-guard/usb.json (usb-lock)
+    // /usr has a block the error correction could not repair (/run/tungsten-guard/corruption.json,
+    // usr-corrupt as root): {version, fallback, reboot_at}. With a fallback the system restarts
+    // into it at reboot_at; the notification counts down.
+    property var corruption: null
+    property int nowSecs: 0
+    readonly property int corruptionLeft: corruption?.reboot_at ? Math.max(0, corruption.reboot_at - nowSecs) : -1
+    property string corruptionNoteId: ""
     // Startup entries changed since accepted (/run/tungsten-guard/persist-<uid>.json, written
     // by persist-watch as root); accepting asks for the administrator (run0 tungsten-persist).
     property var persist: null
@@ -358,6 +365,8 @@ PluginComponent {
     }
 
     function stateIcon() {
+        if (corruption)
+            return "report";
         if (dbxUpdate || recentBlock || hwProblem)
             return "gpp_maybe";
         if (updateCount > 0)
@@ -366,6 +375,8 @@ PluginComponent {
     }
 
     function stateColor() {
+        if (corruption)
+            return Theme.error;
         if (dbxUpdate || recentBlock || hwProblem)
             return Theme.warning;
         if (updateCount > 0)
@@ -614,6 +625,60 @@ PluginComponent {
         }
     }
 
+    function corruptionText() {
+        if (!corruption)
+            return "";
+        if (!corruption.fallback)
+            return "TungstenOS " + corruption.version + " has damaged system files it could not repair. "
+                 + "No other version is installed to restart into; the next update replaces them.";
+        return "Restarting into the previous version (" + corruption.fallback + ") in " + corruptionLeft
+             + " s. Save your work. TungstenOS " + corruption.version + " has damaged system files it could not repair. "
+             + "The previous version may ask for the recovery key.";
+    }
+
+    // One critical notification, updated in place every second (notify-send --replace-id).
+    function notifyCorruption() {
+        const args = ["notify-send", "--app-name=Tungsten Guard", "--icon=tungsten-guard",
+                      "--hint=string:desktop-entry:tungsten-guard", "--urgency=critical"];
+        if (corruptionNoteId) {
+            Quickshell.execDetached(args.concat(["--replace-id=" + corruptionNoteId, "/usr is corrupted", corruptionText()]));
+        } else if (!corruptNotifyProc.running) {
+            corruptNotifyProc.command = args.concat(["--print-id", "/usr is corrupted", corruptionText()]);
+            corruptNotifyProc.running = true;
+        }
+    }
+
+    FileView {
+        path: root.dir + "/corruption.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                root.corruption = JSON.parse(text());
+                root.nowSecs = Math.floor(Date.now() / 1000);
+                root.notifyCorruption();
+            } catch (e) {}
+        }
+    }
+
+    Process {
+        id: corruptNotifyProc
+        stdout: StdioCollector {
+            onStreamFinished: root.corruptionNoteId = text.trim()
+        }
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.corruptionLeft > 0
+        onTriggered: {
+            root.nowSecs = Math.floor(Date.now() / 1000);
+            root.notifyCorruption();
+        }
+    }
+
     FileView {
         path: root.dir + "/status.json"
         watchChanges: true
@@ -692,6 +757,8 @@ PluginComponent {
     popoutWidth: 440
 
     readonly property string headline: {
+        if (corruption)
+            return "System files damaged";
         if (!status)
             return "Waiting for the first check";
         if (hwProblem || dbxUpdate || recentBlock)
@@ -913,7 +980,23 @@ PluginComponent {
                     spacing: 2
 
                     Tile {
+                        visible: root.corruption !== null
                         first: true
+                        icon: "report"
+                        tint: Theme.error
+                        title: "/usr is corrupted"
+                        detail: root.corruptionText()
+
+                        DButton {
+                            visible: !!root.corruption?.fallback
+                            text: "Restart now"
+                            iconName: "restart_alt"
+                            onClicked: Quickshell.execDetached(["systemctl", "reboot"])
+                        }
+                    }
+
+                    Tile {
+                        first: root.corruption === null
                         detailMinLines: 1
                         singleLineTitle: true
                         icon: root.osReady ? "restart_alt" : root.osAvailable || root.osBackground ? "system_update" : "check_circle"
