@@ -1330,6 +1330,11 @@ fs_read_efivarfs_files(tungsten_usr_corrupt_t)
 fs_manage_dos_files(tungsten_usr_corrupt_t)
 init_stream_connect(tungsten_usr_corrupt_t)
 systemd_start_power_units(tungsten_usr_corrupt_t)
+# systemctl checks whether it runs in a chroot (/proc/1/root) and asks for a larger socket
+# buffer, which it does not need (permissive run in the VM, 2026-12-05).
+init_read_state(tungsten_usr_corrupt_t)
+kernel_getattr_proc(tungsten_usr_corrupt_t)
+dontaudit tungsten_usr_corrupt_t self:capability net_admin;
 logging_send_syslog_msg(tungsten_usr_corrupt_t)
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
