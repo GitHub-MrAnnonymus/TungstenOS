@@ -33,7 +33,11 @@ if [ -n "$fallback_ver" ] && [[ $self == */EFI/Linux/tungsten_*.efi ]] && [ -f "
   [[ $base == *+* ]] && counter=${base#*+} && base=${base%%+*}
   done_part=; [[ $counter == *-* ]] && done_part=-${counter#*-}
   bad=${self%/*}/$base+0$done_part.efi
-  if mv -f "$self" "$bad"; then
+  if [ "$self" = "$bad" ]; then
+    # Already marked bad (started by hand from the boot menu): nothing to rename.
+    echo "$name is already marked bad; the next boot starts $fallback_ver"
+    action=reboot
+  elif mv -f "$self" "$bad"; then
     echo "Marked $name bad ($(basename "$bad")); the next boot starts $fallback_ver"
     action=reboot
   else
