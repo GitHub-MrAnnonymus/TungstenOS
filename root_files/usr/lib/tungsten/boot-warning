@@ -3,9 +3,23 @@
 # the cell with the filament in the warning's colour, a headline, an explanation and the key
 # to press. A screen goes to Plymouth as several messages, each under its 255-byte limit.
 #
+#   boot-warning boot     in the initrd, before the disk unlocks (tungsten-boot-warning.service):
+#                         /usr was found damaged on an earlier boot (the record usr-corrupt
+#                         leaves in an EFI variable): the red screen until Enter, then the
+#                         record is cleared. Otherwise, with Secure Boot off: the amber screen,
+#                         10 s unless Space pauses it, then Enter.
+#   boot-warning now reboot|poweroff VERSION FALLBACK SECONDS
+#                         from usr-corrupt while the splash still shows (corruption found
+#                         during startup): the red screen counting down to the restart or
+#                         shutdown
 #   boot-warning demo damaged|broken|secureboot   sample screens, to look at the theme
 #   boot-warning hide                             back to the splash
 set -uo pipefail
+
+# The record usr-corrupt leaves for the next boot: kind=damaged (restarted into the fallback)
+# or broken (powered off, nothing to fall back to), version=, fallback=.
+RECORD=/sys/firmware/efi/efivars/TungstenBootWarning-6b3b6d0e-2f53-4a43-9a4e-3c1f0d7e5b21
+SECUREBOOT=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
 
 send() { plymouth display-message --text="tungsten-warning:$1"; }
 
@@ -17,7 +31,7 @@ show() {
   # characters: LC_ALL=C for the length).
   set -f
   for word in $text; do
-    if (( $(LC_ALL=C; printf '%s' "$part$word" | wc -c) > 180 )); then
+    if (( $(printf '%s' "$part$word" | LC_ALL=C wc -c) > 180 )); then
       send "text:$part"
       part=
     fi
@@ -31,21 +45,124 @@ show() {
   send show
 }
 
+# update BEFORE KEY AFTER [PROGRESS]: the prompt line and bar of the screen shown.
+update() {
+  send "prompt:$1|$2|$3"
+  [ -n "${4:-}" ] && send "progress:$4"
+}
+
+hide() { plymouth hide-message --text="tungsten-warning:show"; }
+
+# Waits for one of KEYS (" " Space, $'\n' Enter); prints the key ("" for Enter).
+wait_key() { plymouth watch-keystroke --keys="$1" 2>/dev/null; }
+
+text_damaged() {   # VERSION FALLBACK
+  printf 'TungstenOS %s found damaged files it could not repair, so it was set aside. Your computer started the previous version, %s, instead. The next update replaces the damaged copy.' "$1" "$2"
+}
+text_broken() {    # VERSION
+  printf 'TungstenOS %s has damaged files it cannot repair, and no other version is installed to start instead. Last time it shut down rather than run on them, and it will again as soon as a damaged file is read. Reinstall TungstenOS from a USB drive.' "$1"
+}
+TEXT_SECUREBOOT='This computer starts without checking that TungstenOS is the signed original, so a changed system could start in its place. Turn Secure Boot on in the firmware settings.'
+
+record_get() {     # KEY: from the record (after its 4 attribute bytes)
+  tail -c +5 "$RECORD" 2>/dev/null | sed -n "s/^$1=//p" | head -1
+}
+
+record_clear() {
+  # efivarfs keeps variables immutable; root may lift that to delete one.
+  chattr -i "$RECORD" 2>/dev/null
+  rm -f "$RECORD"
+}
+
+secureboot_off() {
+  [ -e "$SECUREBOOT" ] || return 1          # no EFI (or no Secure Boot support): nothing to say
+  [ "$(tail -c 1 "$SECUREBOOT" | tr -d '\0')" != $'\001' ]
+}
+
+# The amber screen: SECONDS counting down, Space pauses (then Enter continues), Enter
+# continues at once.
+countdown_secureboot() {
+  local total=10 left key keyfile pid
+  keyfile=$(mktemp)
+  wait_key $' \n' > "$keyfile" &
+  pid=$!
+  show secureboot "$TEXT_SECUREBOOT" "" "Continuing in $total s ·" space "to pause" 100
+  for (( left = total; left > 0; left-- )); do
+    update "Continuing in $left s ·" space "to pause" $(( left * 100 / total ))
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      kill -0 "$pid" 2>/dev/null || break 2
+      sleep 0.1
+    done
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    # Time is up, nothing pressed.
+    kill "$pid" 2>/dev/null
+    plymouth ignore-keystroke --keys=$' \n' 2>/dev/null
+  else
+    key=$(<"$keyfile")
+    if [ "$key" = " " ]; then
+      update "Paused ·" enter "to continue"
+      wait_key $'\n' > /dev/null
+    fi
+  fi
+  rm -f "$keyfile"
+  hide
+}
+
 case "${1:-}" in
+  boot)
+    plymouth --ping 2>/dev/null || exit 0     # no splash (text boot): nothing to draw on
+    kind=$(record_get kind)
+    version=$(record_get version)
+    fallback=$(record_get fallback)
+    case "$kind" in
+      damaged)
+        show damaged "$(text_damaged "$version" "$fallback")" \
+          "damaged $version · running $fallback" "" enter "to continue"
+        wait_key $'\n' > /dev/null
+        record_clear
+        hide ;;
+      broken)
+        show broken "$(text_broken "$version")" \
+          "damaged $version · no other version starts" "" enter "to continue anyway · hold the power button to turn off"
+        wait_key $'\n' > /dev/null
+        record_clear
+        hide ;;
+      *)
+        [ -n "$kind" ] && record_clear       # a record this version does not know
+        # Not on the live system, which may well boot without Secure Boot.
+        if secureboot_off && [ ! -e /etc/tungsten-live.conf ]; then
+          countdown_secureboot
+        fi ;;
+    esac ;;
+  now)
+    action=${2:-} version=${3:-} fallback=${4:-} seconds=${5:-30}
+    [[ $seconds =~ ^[0-9]+$ ]] && (( seconds > 0 )) || seconds=30
+    if [ "$action" = reboot ]; then
+      show damaged "TungstenOS $version found damaged files it could not repair, so it was set aside. Your computer restarts into the previous version, $fallback." \
+        "damaged $version · next $fallback" "Restarting in $seconds s" "" "" 100
+      what=Restarting
+    else
+      show broken "TungstenOS $version has damaged files it cannot repair, and no other version is installed to start instead. It shuts down rather than run on them. Reinstall TungstenOS from a USB drive." \
+        "damaged $version · no other version starts" "Shutting down in $seconds s" "" "" 100
+      what="Shutting down"
+    fi
+    for (( left = seconds; left > 0; left-- )); do
+      update "$what in $left s" "" "" $(( left * 100 / seconds ))
+      sleep 1
+    done ;;
   demo)
     case "${2:-}" in
       damaged)
-        show damaged "TungstenOS 202612060125 found damaged files it could not repair, so it was set aside. Your computer started the previous version, 202612060058, instead. The next update replaces the damaged copy." \
-          "damaged 202612060125 · /usr block 179203 · running 202612060058" "" enter "to continue" ;;
+        show damaged "$(text_damaged 202612060125 202612060058)" \
+          "damaged 202612060125 · running 202612060058" "" enter "to continue" ;;
       broken)
-        show broken "TungstenOS 202612060125 has damaged files it cannot repair, and no other version is installed to start instead. Last time it shut down rather than run on them, and it will again as soon as a damaged file is read. Reinstall TungstenOS from a USB drive." \
-          "damaged 202612060125 · /usr block 179203 · no other version starts" "" enter "to continue anyway · hold the power button to turn off" ;;
+        show broken "$(text_broken 202612060125)" \
+          "damaged 202612060125 · no other version starts" "" enter "to continue anyway · hold the power button to turn off" ;;
       secureboot)
-        show secureboot "This computer starts without checking that TungstenOS is the signed original, so a changed system could start in its place. Turn Secure Boot on in the firmware settings." \
-          "" "Continuing in 7 s ·" space "to pause" 72 ;;
+        show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s ·" space "to pause" 72 ;;
       *) echo "usage: boot-warning demo damaged|broken|secureboot" >&2; exit 2 ;;
     esac ;;
-  # Plymouth hides only a message whose text matches one it showed: the "show".
-  hide) plymouth hide-message --text="tungsten-warning:show" ;;
-  *) echo "usage: boot-warning demo damaged|broken|secureboot | hide" >&2; exit 2 ;;
+  hide) hide ;;
+  *) echo "usage: boot-warning boot | now reboot|poweroff VERSION FALLBACK SECONDS | demo KIND | hide" >&2; exit 2 ;;
 esac

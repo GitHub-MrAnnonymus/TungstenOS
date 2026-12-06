@@ -51,6 +51,7 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 /usr/lib/tungsten/user-folders			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/keyring-lock			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/skel-sync			--	gen_context(system_u:object_r:bin_t)
+/usr/lib/tungsten/boot-warning		--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/session-shutdown		--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/exec-apps			--	gen_context(system_u:object_r:bin_t)
 # oo7 (Secret Service, replaces gnome-keyring): the daemon runs in gnome-keyring's domain

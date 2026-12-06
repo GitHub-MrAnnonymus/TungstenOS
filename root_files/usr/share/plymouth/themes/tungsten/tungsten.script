@@ -233,6 +233,7 @@ fun warn_sized(name, sizes, target) {
 }
 
 warn_kind = "";
+warn_building = 0;
 warn_body_text = "";
 warn_details = "";
 warn_prompt = warn_split("||", "|");
@@ -250,6 +251,8 @@ fun warn_command(command) {
   if (colon < len)
     arg = String(command).SubString(colon + 1, len);
   if (name == "begin") {
+    # No redraws until "show": the old screen stays until the new one is complete.
+    global.warn_building = 1;
     global.warn_kind = arg;
     global.warn_body_text = "";
     global.warn_details = "";
@@ -265,8 +268,9 @@ fun warn_command(command) {
     global.warn_progress = arg;
   } else if (name == "show") {
     global.warn_shown = 1;
+    global.warn_building = 0;
   }
-  if (global.warn_shown && name != "begin" && name != "text")
+  if (global.warn_shown && !global.warn_building && name != "begin" && name != "text")
     warn_layout();
 }
 

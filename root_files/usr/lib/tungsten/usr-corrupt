@@ -10,7 +10,8 @@
 # closed. A program that cannot read a file may carry on without it (a unit's sandboxing
 # drop-in, a polkit rule), so the system does not keep running on damaged system files, as
 # it did not with panic-on-corruption; restarting would only come back to the same files.
-# State for Guard: /run/tungsten-guard/corruption.json {version, fallback, action, at}
+# State for Guard: /run/tungsten-guard/corruption.json {version, fallback, action, at}; for
+# the next boot's warning screen: an EFI variable (boot-warning).
 set -uo pipefail
 DELAY=30
 STATUS=/run/tungsten-guard/corruption.json
@@ -67,6 +68,25 @@ jq -n --arg version "$cur" --arg fallback "$fallback_ver" --arg action "$action"
   '{version: $version, fallback: (if $fallback == "" then null else $fallback end), action: $action, at: $at}' > "$tmp"
 chmod 0644 "$tmp"
 mv -f "$tmp" "$STATUS"
+
+# For the next boot's warning screen (boot-warning boot, before the disk unlocks): an EFI
+# variable, written in one write() with its attributes in front (non-volatile, boot and
+# runtime access), as efivarfs requires.
+RECORD=/sys/firmware/efi/efivars/TungstenBootWarning-6b3b6d0e-2f53-4a43-9a4e-3c1f0d7e5b21
+if [ -d "${RECORD%/*}" ]; then
+  kind=damaged; [ "$action" = poweroff ] && kind=broken
+  tmp=$(mktemp "${STATUS%/*}/.record.XXXXXX")
+  { printf '\x07\x00\x00\x00'; printf 'kind=%s\nversion=%s\nfallback=%s\n' "$kind" "$cur" "$fallback_ver"; } > "$tmp"
+  chattr -i "$RECORD" 2>/dev/null
+  cat "$tmp" > "$RECORD" || echo "Could not record the corruption for the next boot's warning" >&2
+  rm -f "$tmp"
+fi
+
+# Still starting up (the splash shows, as when the first-boot read finds it): the warning
+# screen now, counting down, as Tungsten Guard is not running yet.
+if plymouth --ping 2>/dev/null; then
+  /usr/lib/tungsten/boot-warning now "$action" "$cur" "$fallback_ver" "$DELAY" &
+fi
 
 sleep "$DELAY"
 if [ "$action" = reboot ]; then

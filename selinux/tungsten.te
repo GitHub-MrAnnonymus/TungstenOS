@@ -1345,6 +1345,16 @@ gen_require(`
 allow systemd_logind_t tungsten_usr_corrupt_t:dir search;
 allow systemd_logind_t tungsten_usr_corrupt_t:file read_file_perms;
 logging_send_syslog_msg(tungsten_usr_corrupt_t)
+# The record for the next boot's warning screen: an EFI variable (efivarfs keeps variables
+# immutable; chattr -i before rewriting one).
+fs_manage_efivarfs_files(tungsten_usr_corrupt_t)
+allow tungsten_usr_corrupt_t self:capability linux_immutable;
+# The warning screen at once while the splash still shows (boot-warning now: the plymouth
+# client, in this domain).
+optional_policy(`
+	plymouthd_exec_plymouth(tungsten_usr_corrupt_t)
+	plymouthd_stream_connect(tungsten_usr_corrupt_t)
+')
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes

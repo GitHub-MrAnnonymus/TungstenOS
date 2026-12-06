@@ -1,0 +1,17 @@
+# Boot warnings on the splash, before the disk unlocks (initrd only; /usr/lib/tungsten/
+# boot-warning): /usr found damaged on an earlier boot (waits for Enter), or Secure Boot off
+# (10 seconds, Space pauses). Added to the initramfs by the tungsten hook.
+[Unit]
+Description=Boot warnings (damaged system files, Secure Boot off)
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+After=plymouth-start.service systemd-udev-trigger.service
+Wants=cryptsetup-pre.target
+Before=cryptsetup-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/tungsten/boot-warning boot
+# The red screens wait for Enter.
+TimeoutStartSec=infinity
