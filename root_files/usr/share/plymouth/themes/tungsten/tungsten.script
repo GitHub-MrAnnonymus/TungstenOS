@@ -4,6 +4,10 @@
 # hot.png (glowing filament), glow.png (halo), bullet.png (one typed character),
 # wordmark-<height>.png ("TungstenOS" in Manrope, several sizes).
 
+# Boot warnings (/usr/lib/tungsten/boot-warning) replace the splash with a screen of their
+# own: the cell with the filament in the warning's colour, a headline, an explanation and
+# the key to press (see "Boot warnings" below).
+#
 # Everything is laid out from the window size, again whenever it changes: Plymouth starts
 # on the firmware framebuffer (simpledrm), and when the GPU driver takes over at the
 # display's own resolution, a layout made once stayed at the old coordinates (top left).
@@ -46,9 +50,17 @@ fun refresh_cb() {
   global.shown = global.shown + (target - global.shown) * 0.06;
   flicker = 0.025 * Math.Sin(global.ticks * 0.21) + 0.015 * Math.Sin(global.ticks * 0.53);
   heat = Math.Clamp(global.shown + flicker, 0, 1);
-  hot.SetOpacity(heat);
-  glow.SetOpacity(heat * heat);
-  cold.SetOpacity(1 - heat * 0.6);
+  if (global.warn_shown)
+    heat = -1;
+  if (heat < 0) {
+    hot.SetOpacity(0);
+    glow.SetOpacity(0);
+    cold.SetOpacity(0);
+  } else {
+    hot.SetOpacity(heat);
+    glow.SetOpacity(heat * heat);
+    cold.SetOpacity(1 - heat * 0.6);
+  }
 }
 Plymouth.SetRefreshFunction(refresh_cb);
 
@@ -103,13 +115,289 @@ fun display_normal_cb() {
 Plymouth.SetDisplayNormalFunction(display_normal_cb);
 
 fun message_cb(text) {
+  if (String(text).SubString(0, 17) == "tungsten-warning:") {
+    warn_show(String(text).SubString(17, String(text).Length()));
+    return;
+  }
   global.message = text;
   global.message_shown = 1;
   m = Image.Text(text, 0.55, 0.57, 0.62, 1, "Sans 11");
   global.message_sprite.SetImage(m);
   global.message_sprite.SetPosition(center_x(m), global.wordmark_y - m.GetHeight() - 24, 10);
+  global.message_sprite.SetOpacity(1);
 }
-Plymouth.SetMessageFunction(message_cb);
+# (plymouth display-message / hide-message; SetMessageFunction is not a Plymouth function)
+Plymouth.SetDisplayMessageFunction(message_cb);
+
+fun hide_message_cb(text) {
+  if (String(text).SubString(0, 17) == "tungsten-warning:") {
+    warn_hide();
+    return;
+  }
+  global.message_shown = 0;
+  global.message_sprite.SetOpacity(0);
+}
+Plymouth.SetHideMessageFunction(hide_message_cb);
+
+# --- Boot warnings ---
+# plymouth display-message --text="tungsten-warning:<kind>|<text>|<details>|<before>|<key>|<after>|<progress>"
+#   kind      damaged (red filament), broken (burnt-out filament), secureboot (amber)
+#   text      the explanation, wrapped to the screen here
+#   details   one line in the monospace font
+#   before, key, after   the prompt line: text, a key cap (enter, space or empty), text
+#   progress  0..100 (percent) fills the countdown bar, empty hides it
+# Sent again to update it (the countdown); plymouth hide-message --text=tungsten-warning:
+# returns to the splash. Headlines and key caps are images (warn-*.png, Manrope SemiBold);
+# the rest is text in the initramfs fonts (Plymouth.ttf: Manrope Medium, and JetBrains Mono).
+warn_shown = 0;
+warn_logo = Sprite();
+warn_title = Sprite();
+warn_detail = Sprite();
+warn_before = Sprite();
+warn_key = Sprite();
+warn_after = Sprite();
+warn_track = Sprite();
+warn_fill = Sprite();
+warn_body_max = 8;
+for (i = 0; i < warn_body_max; i++)
+  warn_body[i] = Sprite();
+warn_red_image = Image("warn-red.png");
+warn_burnt_image = Image("warn-burnt.png");
+warn_amber_image = Image("warn-amber.png");
+warn_track_image = Image("warn-bar-track.png");
+warn_fill_image = Image("warn-bar-fill.png");
+
+# Fields of a message, split at "|" (byte by byte: multi-byte characters pass through).
+fun warn_split(text, sep) {
+  n = 0;
+  cur = "";
+  len = String(text).Length();
+  for (i = 0; i < len; i++) {
+    c = String(text).CharAt(i);
+    if (c == sep) {
+      parts[n] = cur;
+      n++;
+      cur = "";
+    } else {
+      cur = cur + c;
+    }
+  }
+  parts[n] = cur;
+  parts.count = n + 1;
+  return parts;
+}
+
+# A whole number from its digits (the script turns strings into NaN, not numbers); -1 if
+# there are none.
+fun warn_number(text) {
+  v = -1;
+  len = String(text).Length();
+  for (i = 0; i < len; i++) {
+    c = String(text).CharAt(i);
+    d = -1;
+    if (c == "0") d = 0;
+    if (c == "1") d = 1;
+    if (c == "2") d = 2;
+    if (c == "3") d = 3;
+    if (c == "4") d = 4;
+    if (c == "5") d = 5;
+    if (c == "6") d = 6;
+    if (c == "7") d = 7;
+    if (c == "8") d = 8;
+    if (c == "9") d = 9;
+    if (d >= 0) {
+      if (v < 0) v = 0;
+      v = v * 10 + d;
+    }
+  }
+  return v;
+}
+
+fun warn_text(text, r, g, b, font) {
+  return Image.Text(text, r, g, b, 1, font);
+}
+
+# The largest pre-rendered image (warn-<name>-<h>.png) not taller than target.
+fun warn_sized(name, sizes, target) {
+  h = sizes[0];
+  for (i = 0; i < sizes.count; i++)
+    if (target >= sizes[i])
+      h = sizes[i];
+  return Image("warn-" + name + "-" + h + ".png");
+}
+
+fun warn_show(fields) {
+  global.warn_fields = warn_split(fields, "|");
+  global.warn_shown = 1;
+  warn_layout();
+}
+
+fun warn_hide() {
+  global.warn_shown = 0;
+  global.warn_logo.SetOpacity(0);
+  global.warn_title.SetOpacity(0);
+  global.warn_detail.SetOpacity(0);
+  global.warn_before.SetOpacity(0);
+  global.warn_key.SetOpacity(0);
+  global.warn_after.SetOpacity(0);
+  global.warn_track.SetOpacity(0);
+  global.warn_fill.SetOpacity(0);
+  for (i = 0; i < global.warn_body_max; i++)
+    global.warn_body[i].SetOpacity(0);
+  global.frame.SetOpacity(1);
+  global.wordmark.SetOpacity(1);
+  if (global.message_shown)
+    global.message_sprite.SetOpacity(1);
+  # The frame back at its splash size and place.
+  layout();
+}
+
+fun warn_layout() {
+  f = global.warn_fields;
+  kind = f[0];
+  w = global.layout_w;
+  h = global.layout_h;
+  x0 = Window.GetX();
+  y0 = Window.GetY();
+  body_px = Math.Int(h * 0.024);
+  if (body_px < 14) body_px = 14;
+  body_font = "Sans " + body_px + "px";
+  mono_font = "Monospace " + Math.Int(body_px * 0.74) + "px";
+  max_w = Math.Min(w * 0.62, body_px * 40);
+
+  # The splash steps aside: the frame stays as the warning's cell, at its own size.
+  global.wordmark.SetOpacity(0);
+  global.message_sprite.SetOpacity(0);
+  global.prompt_sprite.SetOpacity(0);
+
+  logo = Math.Int(Math.Min(w, h) * 0.22);
+  if (kind == "broken") image = global.warn_burnt_image;
+  else if (kind == "secureboot") image = global.warn_amber_image;
+  else image = global.warn_red_image;
+  sizes[0] = 40; sizes[1] = 48; sizes[2] = 56; sizes[3] = 64; sizes[4] = 72; sizes[5] = 88; sizes[6] = 104;
+  sizes.count = 7;
+  if (kind == "broken") title = warn_sized("title-broken", sizes, h * 0.07);
+  else if (kind == "secureboot") title = warn_sized("title-secureboot", sizes, h * 0.07);
+  else title = warn_sized("title-damaged", sizes, h * 0.07);
+
+  # The explanation, wrapped to max_w.
+  words = warn_split(f[1], " ");
+  n = 0;
+  line = "";
+  for (i = 0; i < words.count; i++) {
+    cand = words[i];
+    if (line != "")
+      cand = line + " " + words[i];
+    if (line != "" && warn_text(cand, 0.79, 0.81, 0.84, body_font).GetWidth() > max_w) {
+      lines[n] = line;
+      n++;
+      line = words[i];
+    } else {
+      line = cand;
+    }
+  }
+  if (line != "") {
+    lines[n] = line;
+    n++;
+  }
+  if (n > global.warn_body_max) n = global.warn_body_max;
+  line_h = Math.Int(body_px * 1.6);
+  detail = warn_text(f[2], 0.55, 0.58, 0.62, mono_font);
+
+  # The prompt line at the bottom: text, key cap, text.
+  ksizes[0] = 28; ksizes[1] = 34; ksizes[2] = 40; ksizes[3] = 48;
+  ksizes.count = 4;
+  key_h = 0;
+  key_w = 0;
+  gap = Math.Int(body_px * 0.6);
+  before = warn_text(f[3], 0.93, 0.94, 0.95, body_font);
+  after = warn_text(f[5], 0.93, 0.94, 0.95, body_font);
+  if (f[4] != "") {
+    key = warn_sized("key-" + f[4], ksizes, h * 0.042);
+    key_h = key.GetHeight();
+    key_w = key.GetWidth();
+  }
+  row_h = Math.Max(key_h, before.GetHeight());
+  row_y = y0 + h - Math.Int(h * 0.08) - row_h;
+  row_w = before.GetWidth() + key_w + after.GetWidth();
+  if (f[3] != "" && key_w > 0) row_w = row_w + gap;
+  if (f[5] != "" && key_w > 0) row_w = row_w + gap;
+  x = x0 + w / 2 - row_w / 2;
+  global.warn_before.SetImage(before);
+  global.warn_before.SetPosition(x, row_y + row_h / 2 - before.GetHeight() / 2, 20);
+  global.warn_before.SetOpacity(1);
+  x = x + before.GetWidth();
+  if (key_w > 0) {
+    if (f[3] != "") x = x + gap;
+    global.warn_key.SetImage(key);
+    global.warn_key.SetPosition(x, row_y + row_h / 2 - key_h / 2, 20);
+    global.warn_key.SetOpacity(1);
+    x = x + key_w;
+    if (f[5] != "") x = x + gap;
+  } else {
+    global.warn_key.SetOpacity(0);
+  }
+  global.warn_after.SetImage(after);
+  global.warn_after.SetPosition(x, row_y + row_h / 2 - after.GetHeight() / 2, 20);
+  global.warn_after.SetOpacity(1);
+
+  # The countdown bar above it.
+  progress = warn_number(f[6]);
+  bar_top = row_y;
+  if (progress >= 0) {
+    bar_w = Math.Int(Math.Min(w * 0.33, body_px * 22));
+    bar_h = Math.Max(3, Math.Int(h * 0.004));
+    bar_y = row_y - Math.Int(h * 0.035) - bar_h;
+    bar_x = x0 + w / 2 - bar_w / 2;
+    global.warn_track.SetImage(global.warn_track_image.Scale(bar_w, bar_h));
+    global.warn_track.SetPosition(bar_x, bar_y, 20);
+    global.warn_track.SetOpacity(1);
+    fill_w = Math.Int(bar_w * Math.Clamp(progress, 0, 100) / 100);
+    if (fill_w > 0) {
+      global.warn_fill.SetImage(global.warn_fill_image.Scale(fill_w, bar_h));
+      global.warn_fill.SetPosition(bar_x, bar_y, 21);
+      global.warn_fill.SetOpacity(1);
+    } else {
+      global.warn_fill.SetOpacity(0);
+    }
+    bar_top = bar_y;
+  } else {
+    global.warn_track.SetOpacity(0);
+    global.warn_fill.SetOpacity(0);
+  }
+
+  # Logo, headline, explanation and details, centred in the space above.
+  g1 = Math.Int(h * 0.04);
+  g2 = Math.Int(h * 0.025);
+  total = logo + g1 + title.GetHeight() + g2 + n * line_h + g2 + detail.GetHeight();
+  y = y0 + Math.Max(Math.Int(h * 0.05), (bar_top - y0 - Math.Int(h * 0.04)) / 2 - total / 2);
+  lx = x0 + w / 2 - logo / 2;
+  global.frame.SetImage(global.frame_image.Scale(logo, logo));
+  global.frame.SetPosition(lx, y, 1);
+  global.frame.SetOpacity(1);
+  global.warn_logo.SetImage(image.Scale(logo, logo));
+  global.warn_logo.SetPosition(lx, y, 5);
+  global.warn_logo.SetOpacity(1);
+  y = y + logo + g1;
+  global.warn_title.SetImage(title);
+  global.warn_title.SetPosition(center_x(title), y, 20);
+  global.warn_title.SetOpacity(1);
+  y = y + title.GetHeight() + g2;
+  for (i = 0; i < global.warn_body_max; i++) {
+    if (i < n) {
+      t = warn_text(lines[i], 0.79, 0.81, 0.84, body_font);
+      global.warn_body[i].SetImage(t);
+      global.warn_body[i].SetPosition(center_x(t), y + i * line_h, 20);
+      global.warn_body[i].SetOpacity(1);
+    } else {
+      global.warn_body[i].SetOpacity(0);
+    }
+  }
+  y = y + n * line_h + g2;
+  global.warn_detail.SetImage(detail);
+  global.warn_detail.SetPosition(center_x(detail), y, 20);
+  global.warn_detail.SetOpacity(1);
+}
 
 fun layout() {
   global.layout_w = Window.GetWidth();
@@ -156,5 +444,7 @@ fun layout() {
     display_password_cb(global.prompt, global.bullets);
   if (global.message_shown)
     message_cb(global.message);
+  if (global.warn_shown)
+    warn_layout();
 }
 layout();

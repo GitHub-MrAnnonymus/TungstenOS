@@ -109,6 +109,30 @@ SEBUILD=$(mktemp -d)
 cp "$SRC"/selinux/tungsten.{te,fc,if} "$SEBUILD"/
 make -C "$SEBUILD" -f /usr/share/selinux/"$POLICY"/include/Makefile tungsten.pp
 
+# Boot warning fonts (/usr/lib/tungsten/boot-warning, the Plymouth theme): Plymouth draws
+# text with one font file per kind (label-freetype, without fontconfig), and Manrope is a
+# variable font whose default instance is ExtraLight. Static instances, made here with
+# fontTools (not in the image); the tungsten initramfs hook puts them where Plymouth looks.
+pacman -S --needed --noconfirm --config "$PACMAN_CONF" python-fonttools
+BOOTFONTS="$WORKDIR"/usr/lib/tungsten/boot-fonts
+mkdir -p "$BOOTFONTS"
+MONO=$(arch-chroot "$WORKDIR" fc-match -f '%{file}' 'JetBrains Mono:weight=regular')
+python3 - "$WORKDIR/usr/share/fonts/manrope/Manrope[wght].ttf" 500 "$BOOTFONTS/Manrope-Medium.ttf" \
+  "$WORKDIR$MONO" 400 "$BOOTFONTS/JetBrainsMono-Regular.ttf" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+args = sys.argv[1:]
+for src, weight, out in zip(args[0::3], args[1::3], args[2::3]):
+    font = TTFont(src)
+    if "fvar" in font:
+        pins = {ax.axisTag: float(weight) if ax.axisTag == "wght" else ax.defaultValue
+                for ax in font["fvar"].axes}
+        font = instancer.instantiateVariableFont(font, pins)
+    font.save(out)
+    print("boot font:", out.rsplit("/", 1)[-1], "from", src.rsplit("/", 1)[-1])
+PY
+
 arch-chroot "$WORKDIR" /bin/bash -c 'mkdir -p /usr/share/tungstenos && arch-repro-status > /usr/share/tungstenos/arch-repro-status-report.txt 2>&1 || :'
 
 # Quickshell must be the [tungsten] build: Arch's crashes under hardened_malloc (use-after-free,
@@ -441,6 +465,23 @@ done
 rsvg-convert -w 24 -h 24 -o $T/bullet.png $T/bullet.svg
 for h in 24 32 40 48 56 64 72 88; do
   rsvg-convert -h $h -o $T/wordmark-$h.png $T/wordmark.svg
+done
+# Boot warnings: the filament states (scaled by the script like the mark), the countdown
+# bar's pixels, and the headlines and key caps at the sizes the script picks from.
+for l in warn-red warn-amber warn-burnt; do
+  rsvg-convert -w 512 -h 512 -o $T/$l.png $T/$l.svg
+done
+rsvg-convert -o $T/warn-bar-track.png $T/warn-bar-track.svg
+rsvg-convert -o $T/warn-bar-fill.png $T/warn-bar-fill.svg
+for t in damaged broken secureboot; do
+  for h in 40 48 56 64 72 88 104; do
+    rsvg-convert -h $h -o $T/warn-title-$t-$h.png $T/warn-title-$t.svg
+  done
+done
+for k in enter space; do
+  for h in 28 34 40 48; do
+    rsvg-convert -h $h -o $T/warn-key-$k-$h.png $T/warn-key-$k.svg
+  done
 done
 rm -f $T/*.svg
 

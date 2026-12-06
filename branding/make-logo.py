@@ -11,6 +11,8 @@ Writes into root_files/ (run from anywhere, then commit the results):
   usr/share/pixmaps/tungstenos-small.svg      small sizes (straight filament, no blur)
   usr/share/icons/hicolor/scalable/apps/tungstenos.svg
   usr/share/plymouth/themes/tungsten/{frame,cold,hot,glow}.svg   boot splash layers
+  usr/share/plymouth/themes/tungsten/warn-*.svg   boot warning screens (filament states,
+                                              headlines, key caps, countdown bar)
   usr/share/tungsten/fastfetch-logo.txt       Braille version for fastfetch
 """
 import math
@@ -36,18 +38,26 @@ def line(points):
     return "".join(("L" if i else "M") + f(x) + " " + f(y) for i, (x, y) in enumerate(points))
 
 
+def coil_points(p1, p2, t0=0.0, t1=1.0, amp=5.5, waves=9, steps=140):
+    """One edge of the coiled filament, from t0 to t1 along it."""
+    (x1, y1), (x2, y2) = p1, p2
+    dx, dy = x2 - x1, y2 - y1
+    length = math.hypot(dx, dy)
+    nx, ny = -dy / length, dx / length
+    out = []
+    for j in range(round(steps * t0), round(steps * t1) + 1):
+        t = j / steps
+        env = min(1, t * 6, (1 - t) * 6)
+        o = math.sin(t * waves * 2 * math.pi) * amp * env
+        out.append((x1 + dx * t + nx * o, y1 + dy * t + ny * o))
+    return out
+
+
 def coil(points, amp=5.5, waves=9, steps=140):
     """The W as a coiled filament: a sine offset across each edge, flat at the corners."""
     out = []
-    for (x1, y1), (x2, y2) in zip(points, points[1:]):
-        dx, dy = x2 - x1, y2 - y1
-        length = math.hypot(dx, dy)
-        nx, ny = -dy / length, dx / length
-        for j in range(steps + 1):
-            t = j / steps
-            env = min(1, t * 6, (1 - t) * 6)
-            o = math.sin(t * waves * 2 * math.pi) * amp * env
-            out.append((x1 + dx * t + nx * o, y1 + dy * t + ny * o))
+    for p1, p2 in zip(points, points[1:]):
+        out += coil_points(p1, p2, amp=amp, waves=waves, steps=steps)
     return line(out)
 
 
@@ -126,6 +136,48 @@ write(T + "wordmark.svg",
       'font-size="84" letter-spacing="1">'
       '<tspan fill="#a3a9b4">Tungsten</tspan>'
       f'<tspan fill="{GLOW}">OS</tspan></text>\n</svg>\n')
+
+
+
+# Boot warning screens (/usr/lib/tungsten/boot-warning): the cell with the filament in the
+# state's colour, drawn over frame.png. Glowing red: /usr was damaged and the previous
+# version started. Burnt out (dark, broken, no glow): damaged with nothing to fall back to.
+# Amber: Secure Boot is off. Headlines and key caps are fixed text in Manrope SemiBold,
+# rendered to PNG at build time like the wordmark (Plymouth draws text in one weight only).
+RED, RED_HOT, BURNT, BURNT_CORE = "#ff6b61", "#ffd9d5", "#a8342c", "#4a1814"
+AMBER, AMBER_HOT = "#ffc53d", "#fff1c9"
+for name, color, core in (("red", RED, RED_HOT), ("amber", AMBER, AMBER_HOT)):
+    write(T + f"warn-{name}.svg", svg(
+        glow_path(color, 30, 0.5)
+        + f'<circle cx="0" cy="0" r="22" fill="{color}" opacity=".45" filter="url(#blur)"/>\n'
+        + filament(coil(W), color, 3.7) + f'<circle cx="0" cy="0" r="9" fill="{core}"/>\n'))
+# Broken where the inner strokes meet the centre: a short piece left hanging on the left.
+edges = list(zip(W, W[1:]))
+pieces = [coil_points(*edges[0]), coil_points(*edges[1], 0, 0.58), coil_points(*edges[1], 0.70, 0.80),
+          coil_points(*edges[2], 0.32, 1), coil_points(*edges[3])]
+write(T + "warn-burnt.svg", svg("".join(filament(line(p), BURNT, 3.7) for p in pieces)
+                                + f'<circle cx="0" cy="0" r="9" fill="{BURNT_CORE}"/>\n'))
+
+def text_svg(text, color, size=84, weight=600):
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 140" width="1800" height="140">\n'
+            f'<text x="900" y="100" text-anchor="middle" font-family="Manrope, sans-serif" '
+            f'font-weight="{weight}" font-size="{size}">{text}</text>\n</svg>\n').replace(
+                "<text ", f'<text fill="{color}" ')
+
+write(T + "warn-title-damaged.svg", text_svg("System files were damaged", RED))
+write(T + "warn-title-broken.svg", text_svg("System files are damaged", RED))
+write(T + "warn-title-secureboot.svg", text_svg("Secure Boot is off", AMBER))
+for key in ("Enter", "Space"):
+    write(T + f"warn-key-{key.lower()}.svg",
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48" width="120" height="48">\n'
+          '<rect x="1.5" y="1.5" width="117" height="45" rx="9" fill="none" stroke="#6b717c" stroke-width="2.5"/>\n'
+          '<text x="60" y="32" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="600" '
+          f'font-size="22" fill="#eef0f3">{key}</text>\n</svg>\n')
+# Countdown bar: solid pixels, scaled by the script.
+for name, color in (("track", "#1d2026"), ("fill", AMBER)):
+    write(T + f"warn-bar-{name}.svg",
+          f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" width="4" height="4">'
+          f'<rect width="4" height="4" fill="{color}"/></svg>\n')
 
 
 # fastfetch: Braille (2x4 dots per character), $1 frame grey, $2 filament orange.
