@@ -5,20 +5,19 @@
 # scripts/update/qt-rebuild.sh updates _qtver and pkgrel.
 #
 # Clang control-flow integrity (CFI), as in packages/hyprland:
-#   TUNGSTEN_CFI=trap      a failed check stops the shell
+#   TUNGSTEN_CFI=trap      a failed check stops the shell (the default: the second diagnose run
+#                          on cerberus, 2026-12-05/06, reported nothing)
 #   TUNGSTEN_CFI=diagnose  every failed check is printed (file:line, the types) and the shell
 #                          keeps running, to find what needs an exemption (cfi-ignorelist.txt)
-#   TUNGSTEN_CFI=          GCC build without CFI (the default until the diagnose runs are clean)
+#   TUNGSTEN_CFI=          GCC build without CFI
 # Built with clang and ThinLTO (CFI needs LTO). Quickshell links all its modules into the one
 # binary, so the checks see every class and function it defines.
 
-# TEMPORARY: diagnose for one experimental build, to collect the failed checks on cerberus
-# (journalctl --user -u dms). Back to empty, or to trap once a run is clean.
-: "${TUNGSTEN_CFI=diagnose}"
+: "${TUNGSTEN_CFI=trap}"
 
 pkgname=quickshell
 pkgver=0.3.2
-pkgrel=1.3
+pkgrel=1.4
 _qtver=6.12
 pkgdesc='Flexible toolkit for making desktop shells with QtQuick'
 arch=(x86_64)
