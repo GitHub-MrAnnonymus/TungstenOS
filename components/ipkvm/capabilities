@@ -1,0 +1,4 @@
+# path owner:group mode capabilities (build.sh sets these on the extension's tree)
+# libdrmtap's capture helper: reads the scanout with CAP_SYS_ADMIN, which it keeps alone
+# under seccomp; only the ipkvm-capture group (GID 950, system-ids.conf) may run it.
+usr/lib/ipkvm-os-services/drmtap-helper 0:950 0750 cap_sys_admin=ep

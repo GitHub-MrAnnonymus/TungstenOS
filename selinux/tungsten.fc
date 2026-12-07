@@ -84,3 +84,6 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 /usr/lib/gvisor/gvisor-bin/.*		--	gen_context(system_u:object_r:tungsten_gvisor_exec_t)
 # Wine and Proton synchronization device (ntsync)
 /dev/ntsync			-c	gen_context(system_u:object_r:tungsten_ntsync_device_t)
+# IP-KVM OS Services (ipkvm extension)
+/usr/bin/ipkvm-os-services				--	gen_context(system_u:object_r:tungsten_ipkvm_exec_t)
+/usr/lib/ipkvm-os-services/drmtap-helper		--	gen_context(system_u:object_r:tungsten_drmtap_exec_t)

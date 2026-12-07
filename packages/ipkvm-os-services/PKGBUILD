@@ -1,0 +1,101 @@
+# IP-KVM OS Services (JetKVM): screen up to 4K, a shared clipboard and file transfer for an
+# attached KVM (JetKVM Mini), for the ipkvm extension (components/ipkvm). Built from the
+# release tag instead of the AppImage, which copies itself into the home and runs from there
+# (noexec on TungstenOS). Installed outside its own folder, the service cannot update itself
+# from the KVM, so a KVM cannot install programs on the computer.
+# TungstenOS changes:
+# - 0001: no terminal (it gave the KVM a shell as the user, also while the screen was
+#   locked); the approval dialog no longer mentions one.
+# - 0002: Arch's shared FFmpeg in place of upstream's static vcpkg build (two upstream
+#   FFmpeg patches are not applied: NVENC bitrate changes without a keyframe, and KWin's
+#   10-bit BGR scanout).
+# libdrmtap (screen capture through the scanout) is built here with upstream's patches; its
+# helper is the only privileged part: 0750 root:ipkvm-capture with cap_sys_admin, which the
+# extension build sets (components/ipkvm/capabilities: a package cannot carry it there).
+
+pkgname=ipkvm-os-services
+pkgver=0.4.6
+pkgrel=1
+_drmtap_commit=5da68a3a368db569716d0d0f11cefacbb11b2290
+pkgdesc='Screen, clipboard and file transfer for an attached IP-KVM (JetKVM Mini)'
+arch=(x86_64)
+url='https://github.com/jetkvm/os-services'
+license=(MIT)
+depends=(ffmpeg
+         gcc-libs
+         glibc
+         libcap
+         libdrm
+         libglvnd
+         libseccomp
+         libva
+         openssl
+         zenity)
+makedepends=(cargo meson ninja pkgconf mesa)
+optdepends=('openh264: encode in software where the graphics driver has no H.264 encoder'
+            'nvidia-utils: NVENC on the NVIDIA driver')
+options=(!lto)
+source=("os-services-$pkgver.tar.gz::https://codeload.github.com/jetkvm/os-services/tar.gz/refs/tags/v$pkgver"
+        "libdrmtap-$_drmtap_commit.tar.gz::https://codeload.github.com/fxd0h/libdrmtap/tar.gz/$_drmtap_commit"
+        0001-no-terminal.patch
+        0002-system-ffmpeg.patch
+        ipkvm-os-services.service
+        ipkvm-os-services.sysusers)
+sha256sums=('eb5435cf0e3f72e9b9e80bb64395b3b22a59104935f9b583b21299890342f8b9'
+            '42a42b136dd863c591844d0ba09e1a8564191de5a61f172fb20ef8e631476b40'
+            '29ab38a711ada9f96b2c11472b1edadd97ea68a8e5387ea31028e0045bd188cb'
+            '9232a8c8d6c1e79c18eba9ee3b2f9af25bf13316327c470098184406a089d801'
+            'df7a9c3c0b43315af3c337922de242eb330ea5b2ef16309dca113969a5e0cab4'
+            '350a86408179c748f594c80a5ef8b20e31bac0a3b0280e635613017496be9a42')
+
+prepare() {
+	cd "os-services-$pkgver"
+	patch -Np1 -i ../0001-no-terminal.patch
+	patch -Np1 -i ../0002-system-ffmpeg.patch
+	# Arch's cargo, not a pinned rustup toolchain.
+	rm -f rust-toolchain.toml
+	export RUSTUP_TOOLCHAIN=stable
+	cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+
+	cd "$srcdir/libdrmtap-$_drmtap_commit"
+	for p in "$srcdir/os-services-$pkgver"/packaging/libdrmtap/*.patch; do
+		patch -Np1 -i "$p"
+	done
+	# The service reads libdrmtap's structs through its own copy of this header (upstream's
+	# check in packaging/libdrmtap/build.sh).
+	cmp include/drmtap.h "$srcdir/os-services-$pkgver/src/video/kms/native/drmtap.h"
+}
+
+build() {
+	# libdrmtap's EGL detiling is not used: the service imports the scanout dma-buf itself.
+	# The helper only with its confinement (seccomp, libcap).
+	arch-meson "libdrmtap-$_drmtap_commit" drmtap-build -Degl=disabled -Dhelper=enabled
+	meson compile -C drmtap-build
+
+	cd "os-services-$pkgver"
+	export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+	export OPENSSL_NO_VENDOR=1   # Arch's OpenSSL, not openssl-sys's vendored copy
+	cargo build --frozen --release
+}
+
+package() {
+	cd "os-services-$pkgver"
+	install -Dm0755 target/release/ipkvm-os-services "$pkgdir/usr/bin/ipkvm-os-services"
+	# Byte for byte upstream's rule: the service checks for exactly this file.
+	install -Dm0644 packaging/linux/70-ipkvm-os-services.rules \
+		"$pkgdir/usr/lib/udev/rules.d/70-ipkvm-os-services.rules"
+	install -Dm0644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+	cd "$srcdir"
+	local lib=/usr/lib/ipkvm-os-services
+	install -Dm0644 "$(find drmtap-build -maxdepth 1 -name 'libdrmtap.so.0.*' -type f | head -1)" \
+		"$pkgdir$lib/libdrmtap.so.0"
+	# Group and capability: set by the extension build with the fixed GID (see above).
+	install -Dm0750 drmtap-build/drmtap-helper "$pkgdir$lib/drmtap-helper"
+	install -Dm0644 "libdrmtap-$_drmtap_commit/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.libdrmtap"
+
+	install -Dm0644 ipkvm-os-services.service "$pkgdir/usr/lib/systemd/user/ipkvm-os-services.service"
+	install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+	ln -s ../ipkvm-os-services.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/"
+	install -Dm0644 ipkvm-os-services.sysusers "$pkgdir/usr/lib/sysusers.d/ipkvm-os-services.conf"
+}

@@ -1,0 +1,18 @@
+diff --git a/build.rs b/build.rs
+index f05a329..a9c5284 100644
+--- a/build.rs
++++ b/build.rs
+@@ -65,6 +65,13 @@ fn build_ffmpeg_users(target_os: &str) {
+         _ => build_encoder(build, target_os),
+     };
+     for library in ffmpeg {
++        if target_os == "linux" {
++            // TungstenOS: Arch's shared FFmpeg (built with VAAPI and NVENC) in
++            // place of the static vcpkg build, so it gets Arch's security
++            // updates and the package build needs no vcpkg tree.
++            println!("cargo:rustc-link-lib={library}");
++            continue;
++        }
+         println!("cargo:rustc-link-lib=static={library}");
+         // Cargo does not track the libraries it links: a new build of the
+         // vcpkg tree must run this script again, so the sender links it.

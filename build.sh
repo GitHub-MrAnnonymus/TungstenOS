@@ -632,6 +632,20 @@ build_extension() {
          "$E"/tree/usr/lib/{cmake,pkgconfig}
   # nvidia-modprobe needs no setuid bit: nvidia-utils' udev rule runs it as root.
   find "$E"/tree/usr -type f -perm /6000 -exec chmod ug-s {} +
+  # File capabilities, with the owner and mode they go with (components/<name>/capabilities:
+  # path owner:group mode capabilities). Set here because the copy above leaves extended
+  # attributes behind, and a package cannot bring them: ipkvm's drmtap-helper.
+  if [ -f "$comp"/capabilities ]; then
+    local cpath cowner cmode ccaps
+    while read -r cpath cowner cmode ccaps; do
+      case $cpath in ''|'#'*) continue ;; esac
+      [ -f "$E/tree/$cpath" ] || { echo "$name: $cpath (capabilities) not found" >&2; exit 1; }
+      chown "$cowner" "$E/tree/$cpath"
+      chmod "$cmode" "$E/tree/$cpath"
+      setcap "$ccaps" "$E/tree/$cpath"
+      echo "$name: $cpath $cowner $cmode $(getcap "$E/tree/$cpath" | cut -d' ' -f2-)"
+    done < "$comp"/capabilities
+  fi
   [ -d "$E"/tree/usr/lib/tmpfiles.d ] && \
     sed -i -E '/^[zZ][[:space:]]+\/usr\S*[[:space:]]+[0-7]?[2467][0-7]{3}[[:space:]]/d' "$E"/tree/usr/lib/tmpfiles.d/*.conf
   mkdir -p "$E"/tree/usr/lib/extension-release.d

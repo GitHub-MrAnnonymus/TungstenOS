@@ -4,14 +4,15 @@ name: CFI trial
 # PKGBUILD) as a workflow artifact only: never published to the [tungsten] repository, never
 # in an image. For a look at the build or its size; the diagnose runs themselves go through
 # one experimental image with the diagnose mode as the PKGBUILD's default (failed checks in
-# the journal), as Hyprland's did on 2026-11-19.
+# the journal), as Hyprland's did on 2026-11-19. Also a trial build of a new package before
+# it joins a package group (ipkvm-os-services: mode does not apply).
 on:
   workflow_dispatch:
     inputs:
       package:
         description: package to build
         type: choice
-        options: [hyprland, quickshell]
+        options: [hyprland, quickshell, ipkvm-os-services]
         default: quickshell
       mode:
         description: diagnose (report and keep running) or trap (stop on a failed check)

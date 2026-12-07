@@ -1,0 +1,5 @@
+# Who may capture the screen through drmtap-helper (0750 root:ipkvm-capture with
+# cap_sys_admin). homectl's --member-of sets the whole list, so keep usbguard (every
+# account has it): run0 homectl update <user> --member-of=usbguard,ipkvm-capture
+# A fixed GID: the helper's group in the extension image is this number (system-ids.conf).
+g ipkvm-capture 950

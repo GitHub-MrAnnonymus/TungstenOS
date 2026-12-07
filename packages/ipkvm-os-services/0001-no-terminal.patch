@@ -1,0 +1,43 @@
+diff --git a/src/approval.rs b/src/approval.rs
+index ec7f470..5ddfbf0 100644
+--- a/src/approval.rs
++++ b/src/approval.rs
+@@ -249,8 +249,7 @@ pub fn dialog_text(kvm: &Fingerprint, replaces_another: bool) -> String {
+         ""
+     };
+     format!(
+-        "{warning}It can see your screen, use your clipboard, open a terminal and \
+-         save files.\n\n\
++        "{warning}It can see your screen, use your clipboard and save files.\n\n\
+          Fingerprint: {kvm}\n\
+          Allow only if your KVM's settings show this fingerprint."
+     )
+diff --git a/src/services/terminal.rs b/src/services/terminal.rs
+index 5f2a0cd..97079d4 100644
+--- a/src/services/terminal.rs
++++ b/src/services/terminal.rs
+@@ -178,9 +178,14 @@ pub struct Terminals {
+ impl Terminals {
+     /// `wake` runs on a shell's thread each time it queues an event.
+     pub fn new(shell: bool, wake: impl Fn() + Send + Sync + 'static) -> Self {
++        // TungstenOS: no terminal. A KVM that enables it in its settings gets
++        // no shell capability, and an open is refused as unsupported: the
++        // terminal gave the KVM a shell as the user, also while the screen
++        // was locked.
++        let _ = shell;
+         let (events_tx, events) = mpsc::channel();
+         Self {
+-            shell,
++            shell: false,
+             sessions: HashMap::new(),
+             credit: HashMap::new(),
+             held: None,
+@@ -202,6 +207,8 @@ impl Terminals {
+     /// Advertises or withdraws the shell. Withdrawing ends every session
+     /// first, so the KVM never sees a session outlive the capability.
+     pub fn set_shell(&mut self, shell: bool, replies: &mut Vec<TerminalReply>) {
++        let _ = shell;
++        let shell = false; // TungstenOS: never advertised (see new())
+         if self.shell == shell {
+             return;
+         }

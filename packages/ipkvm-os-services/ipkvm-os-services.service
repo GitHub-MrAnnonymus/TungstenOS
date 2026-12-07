@@ -1,0 +1,18 @@
+# IP-KVM OS Services for the desktop session: screen, clipboard and file transfer for an
+# attached KVM that offers the OS Services interface (JetKVM Mini). The KVM must be
+# approved first (its fingerprint), and screen capture needs the ipkvm-capture group.
+[Unit]
+Description=IP-KVM OS Services
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/ipkvm-os-services
+# libdrmtap and its capture helper live here, not in /usr/local (upstream's default).
+Environment=OS_SERVICES_DRMTAP_LIB=/usr/lib/ipkvm-os-services/libdrmtap.so.0
+Environment=OS_SERVICES_DRMTAP_HELPER=/usr/lib/ipkvm-os-services/drmtap-helper
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

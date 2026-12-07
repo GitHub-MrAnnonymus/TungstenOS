@@ -1356,6 +1356,63 @@ optional_policy(`
 	plymouthd_stream_connect(tungsten_usr_corrupt_t)
 ')
 
+########################################
+# IP-KVM OS Services (ipkvm extension, packages/ipkvm-os-services): the service of the
+# desktop session talks to the KVM over USB, encodes the screen (VAAPI, NVENC), shares the
+# clipboard (Wayland) and writes transferred files to ~/Downloads. Its capture helper
+# (libdrmtap's drmtap-helper, CAP_SYS_ADMIN, ipkvm-capture group only) reads the scanout
+# and hands the frames to the service over a socket.
+type tungsten_ipkvm_t;
+type tungsten_ipkvm_exec_t;
+domain_type(tungsten_ipkvm_t)
+domain_entry_file(tungsten_ipkvm_t, tungsten_ipkvm_exec_t)
+role user_r types tungsten_ipkvm_t;
+type tungsten_drmtap_t;
+type tungsten_drmtap_exec_t;
+domain_type(tungsten_drmtap_t)
+domain_entry_file(tungsten_drmtap_t, tungsten_drmtap_exec_t)
+role user_r types tungsten_drmtap_t;
+# TEMPORARY: permissive for the first sessions with a KVM attached (cerberus), to collect
+# what both need (the VM has no KVM and no real GPU). Enforcing once that run is clean.
+permissive tungsten_ipkvm_t;
+permissive tungsten_drmtap_t;
+
+gen_require(`
+	type user_systemd_t, user_t;
+')
+# Started by the user manager (ipkvm-os-services.service) or from a shell (--approve-kvm).
+domtrans_pattern({ user_systemd_t user_t }, tungsten_ipkvm_exec_t, tungsten_ipkvm_t)
+domtrans_pattern(tungsten_ipkvm_t, tungsten_drmtap_exec_t, tungsten_drmtap_t)
+allow user_systemd_t tungsten_ipkvm_t:dir { getattr open read search };
+allow user_systemd_t tungsten_ipkvm_t:file { getattr open read };
+allow user_systemd_t tungsten_ipkvm_t:lnk_file { getattr read };
+allow user_systemd_t tungsten_ipkvm_t:process { signal sigkill signull };
+
+allow tungsten_ipkvm_t self:process { getsched setsched signal };
+allow tungsten_ipkvm_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_ipkvm_t self:unix_stream_socket create_stream_socket_perms;
+allow tungsten_ipkvm_t self:netlink_kobject_uevent_socket create_socket_perms;
+corecmd_exec_bin(tungsten_ipkvm_t)
+corecmd_exec_shell(tungsten_ipkvm_t)
+files_read_etc_files(tungsten_ipkvm_t)
+files_read_usr_files(tungsten_ipkvm_t)
+miscfiles_read_localization(tungsten_ipkvm_t)
+kernel_read_system_state(tungsten_ipkvm_t)
+dev_read_sysfs(tungsten_ipkvm_t)
+udev_read_runtime_files(tungsten_ipkvm_t)
+# The KVM (uaccess on its USB device, 70-ipkvm-os-services.rules) and the encoder.
+dev_rw_generic_usb_dev(tungsten_ipkvm_t)
+dev_rw_dri(tungsten_ipkvm_t)
+
+# The helper: the scanout needs CAP_SYS_ADMIN (it keeps no other), and the socket and
+# dma-buf descriptors come from the service.
+allow tungsten_drmtap_t self:capability sys_admin;
+dev_rw_dri(tungsten_drmtap_t)
+allow tungsten_drmtap_t tungsten_ipkvm_t:fd use;
+allow tungsten_drmtap_t tungsten_ipkvm_t:unix_stream_socket { getattr getopt read write };
+allow tungsten_drmtap_t tungsten_ipkvm_t:fifo_file { getattr read write };
+allow tungsten_ipkvm_t tungsten_drmtap_t:process { signal sigkill signull };
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no
