@@ -48,6 +48,10 @@ CONFIG_KSTACK_ERASE=y
 # No sched_ext: BPF CPU schedulers need to read kernel memory from BPF, which
 # lockdown=confidentiality forbids, and scx_bpfland corrupted kernel memory on cerberus.
 # CONFIG_SCHED_CLASS_EXT is not set
+# Reboot at once on a panic, from the first moment of boot (also panic=-1 on the command
+# line; this covers a command line without it, such as an add-on or a hand-edited entry).
+# With oops=panic, so boot counting can fall back instead of a machine that hangs.
+CONFIG_PANIC_TIMEOUT=-1
 
 # Type-based kmalloc partitioning (Clang allocation tokens) instead of the random mode in
 # config.base: objects that hold pointers never share a slab cache with plain buffers, so

@@ -4,7 +4,7 @@
 pkgbase=linux-tungsten
 pkgver=7.3.7
 _nvver=620.85.02
-pkgrel=3
+pkgrel=4
 pkgdesc='TungstenOS kernel (Linux + selected linux-hardened patches, SELinux)'
 url='https://github.com/anthraxx/linux-hardened'
 arch=(x86_64)
