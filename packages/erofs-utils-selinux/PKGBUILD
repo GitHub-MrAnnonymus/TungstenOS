@@ -2,7 +2,7 @@
 
 pkgname=erofs-utils-selinux
 pkgver=1.9.4
-pkgrel=1
+pkgrel=2
 pkgdesc="Userspace utilities for linux-erofs file system (with SELinux labeling)"
 arch=(x86_64)
 url="https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git"

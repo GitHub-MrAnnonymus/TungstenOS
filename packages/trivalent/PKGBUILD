@@ -4,7 +4,7 @@
 pkgname=trivalent
 pkgver=158.0.8127.107
 _rpmrel=449040
-pkgrel=1
+pkgrel=2
 pkgdesc='Hardened Chromium for desktop Linux by secureblue (repackaged RPM)'
 arch=(x86_64)
 url='https://github.com/secureblue/Trivalent'

@@ -6,7 +6,7 @@
 pkgname=gvisor
 pkgver=20261130.0
 _commit=f39412928ae8f0b84806dd97dfd5c19ed5ec9abf  # go branch, contains tag release-20261130.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Application kernel for containers: runsc, the OCI runtime, and its sidecars'
 arch=(x86_64)
 url='https://gvisor.dev'

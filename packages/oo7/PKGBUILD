@@ -8,7 +8,7 @@
 pkgname=oo7
 pkgver=0.7.3
 _commit=5cbd7a60afd8bd73063b98e553d908205cdc14a2  # tag 0.7.3
-pkgrel=2.1
+pkgrel=2.2
 pkgdesc='A Secret Service provider (TungstenOS: pam_oo7 unlocks during auth)'
 arch=(x86_64)
 url='https://linux-credentials.github.io/oo7/oo7/'

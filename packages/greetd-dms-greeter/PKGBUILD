@@ -3,7 +3,7 @@
 pkgname=greetd-dms-greeter
 pkgver=2.1.2
 _commit=c1e6a0352d56a4ef169edffedf04361d0b9d0550  # tag v2.1.2
-pkgrel=1
+pkgrel=2
 pkgdesc='Greetd login screen with the Dank Material aesthetic'
 arch=(x86_64)
 url='https://github.com/AvengeMedia/dank-greeter'

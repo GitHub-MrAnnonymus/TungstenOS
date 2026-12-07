@@ -1,7 +1,7 @@
 pkgname=hardened_malloc
 _commit=d84693b1e0cf48f1308d672da9824205a967d97b
 pkgver=r0.${_commit:0:7}
-pkgrel=1
+pkgrel=2
 pkgdesc='Hardened memory allocator from GrapheneOS'
 arch=(x86_64)
 url='https://github.com/GrapheneOS/hardened_malloc'

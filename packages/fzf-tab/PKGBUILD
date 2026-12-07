@@ -5,7 +5,7 @@
 pkgname=fzf-tab
 pkgver=1.3.0
 _commit=d7e0234614dbe5369fdd760907d12c0e05a4dccc  # tag v1.3.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Replace zsh completion selection menu with fzf'
 arch=(any)
 url='https://github.com/Aloxaf/fzf-tab'

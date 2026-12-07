@@ -4,7 +4,7 @@
 pkgname=oh-my-posh
 pkgver=33.4.2
 _commit=34b8415a2a523cea61fd24cd7cfc36cba8027b97  # tag v33.4.2
-pkgrel=1
+pkgrel=2
 pkgdesc='Prompt theme engine for any shell'
 arch=(x86_64)
 url='https://ohmyposh.dev'

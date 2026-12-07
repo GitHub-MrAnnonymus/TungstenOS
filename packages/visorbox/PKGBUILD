@@ -4,7 +4,7 @@
 pkgname=visorbox
 pkgver=0.2.0
 _commit=c3532eb172d73e678413a38c3cdd7db1363b072a  # tag v0.2.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Isolated development environments in gVisor containers'
 arch=(x86_64)
 url='https://codeberg.org/HastD/visorbox'

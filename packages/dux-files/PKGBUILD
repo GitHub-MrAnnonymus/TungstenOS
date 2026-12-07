@@ -4,7 +4,7 @@
 pkgname=dux-files
 pkgver=2.1.2
 _commit=994e99772f78e52dc4b8cb9b947c95159252be10  # tag v2.1.2
-pkgrel=1
+pkgrel=2
 pkgdesc='Dux Files: file manager and portal file chooser in the Dux Shell style'
 arch=(x86_64)
 url='https://github.com/duxlabs-dev/dux-files'

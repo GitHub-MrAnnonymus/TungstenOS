@@ -64,6 +64,10 @@ jobs:
 
   build:
     needs: version
+    # Reads the provenance attestations of the [tungsten] packages.
+    permissions:
+      contents: read
+      attestations: read
     if: needs.version.outputs.skip != 'true'
     # Signing secrets live in the 'release' environment, which only master can use.
     environment: release
@@ -96,10 +100,48 @@ jobs:
           # Retried: right after a package build, the download CDN can briefly serve
           # files that do not match the new repository database.
           for try in 1 2 3; do
-            pacman -Syu --noconfirm base arch-install-scripts erofs-utils-selinux sbsigntools systemd-ukify openssl cryptsetup libcap jq && break
+            pacman -Syu --noconfirm base arch-install-scripts sbsigntools systemd-ukify openssl cryptsetup libcap jq github-cli && break
             [ "$try" -lt 3 ] || exit 1
             echo "pacman failed, retrying in 2 minutes ($try)"; sleep 120
           done
+
+      # SLSA provenance: the repository database and every package must carry an attestation
+      # made by packages.yml on master (its publish job, the only one with an OIDC token).
+      # A package signed with the repository key but not built there (a stolen key) stops
+      # the build. The image is built from this verified copy only (TUNGSTEN_REPO=file://).
+      - name: Verify the [tungsten] packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$REPO/releases/download/packages"
+          dir=/tmp/tungsten-verified
+          mkdir -p "$dir"
+          get() { curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors -o "$dir/$1" "$url/$1"; }
+          verify() {
+            gh attestation verify "$dir/$1" --repo "$REPO" \
+              --signer-workflow "$REPO/.github/workflows/packages.yml" --source-ref refs/heads/master \
+              --deny-self-hosted-runners > /dev/null ||
+              { echo "::error::$1 has no provenance from packages.yml on master"; exit 1; }
+          }
+          get tungsten.db
+          get tungsten.db.sig
+          verify tungsten.db
+          mapfile -t files < <(bsdtar -xOf "$dir/tungsten.db" '*/desc' | awk '/^%FILENAME%$/ { getline; print }')
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::empty repository database"; exit 1; }
+          for f in "${files[@]}"; do
+            get "$f"
+            get "$f.sig"
+            verify "$f"
+            echo "verified: $f"
+          done
+          # From here on [tungsten] is this folder, for the build tools and for build.sh.
+          sed -i "s#^Server = $url\$#Server = file://$dir#" /etc/pacman.conf
+          grep -qx "Server = file://$dir" /etc/pacman.conf
+          echo "TUNGSTEN_REPO=file://$dir" >> "$GITHUB_ENV"
+          pacman -Sy --noconfirm erofs-utils-selinux
 
       - name: Write Secure Boot keys
         env:

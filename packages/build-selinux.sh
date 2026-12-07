@@ -47,6 +47,11 @@ export GIT_CONFIG_VALUE_1=https://git.savannah.gnu.org/git/gnulib.git
 export GIT_CONFIG_KEY_2=url.https://github.com/sailfishos-mirror/findutils.git.insteadOf
 export GIT_CONFIG_VALUE_2=https://git.savannah.gnu.org/git/findutils.git
 
+# The group's own revision, added to every package's pkgrel: raising it rebuilds and
+# republishes the whole group (the repo never replaces a published file). Raised to 1 on
+# 2026-12-06 so every package is published with a provenance attestation.
+GROUP_REL=1
+
 # Build order from upstream's build_and_install_all.sh (util-linux/systemd twice).
 PKGS=(
   libsepol libselinux checkpolicy secilc libsemanage policycoreutils
@@ -78,6 +83,11 @@ for pkg in "${PKGS[@]}"; do
   (
     cd "$SRC/$pkg"
     rm -f ./*.pkg.tar.zst
+    # Once per folder: the list builds util-linux and systemd twice in the same one.
+    if ! grep -qx '# tungsten-group-rel' PKGBUILD; then
+      sed -i "s/^pkgrel=\(.*\)/pkgrel=\1.$GROUP_REL/" PKGBUILD
+      echo '# tungsten-group-rel' >> PKGBUILD
+    fi
     [ "$pkg" = selinux-refpolicy-arch ] || ! already_published || exit 0
     # Test suites are skipped: the same sources are tested by Arch and upstream,
     # and running them all exceeds the 6 h CI job limit.

@@ -4,7 +4,7 @@
 pkgname=dux-search
 pkgver=2.1.1
 _commit=c6be234e35eec5f9c867fd7588ce793e1d5dc03b  # tag v2.1.1
-pkgrel=1
+pkgrel=2
 pkgdesc='Dux Search: indexed filesystem search for Dux Shell'
 arch=(x86_64)
 url='https://github.com/duxlabs-dev/dux-search'

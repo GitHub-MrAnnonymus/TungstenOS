@@ -12,7 +12,7 @@
 
 pkgname=aquamarine
 pkgver=0.16.0
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc='a very light linux rendering backend library'
 arch=(x86_64)
 url="https://github.com/hyprwm/$pkgname"

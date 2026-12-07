@@ -1,7 +1,7 @@
 # Based on the AUR package by Faerbit.
 pkgname=usbguard-notifier
 pkgver=0.1.1
-pkgrel=1
+pkgrel=2
 pkgdesc='Desktop notifications for USBGuard policy and device events'
 arch=(x86_64)
 url='https://github.com/Cropi/usbguard-notifier'
