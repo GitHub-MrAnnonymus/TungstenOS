@@ -142,6 +142,18 @@ jobs:
           printf 'Server = %s/$repo/os/$arch\n' https://fastly.mirror.pkgbuild.com https://geo.mirror.pkgbuild.com https://mirror.rackspace.com/archlinux https://mirrors.kernel.org/archlinux > /etc/pacman.d/mirrorlist
           printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
           pacman -Syu --noconfirm base-devel git sudo github-cli
+      # TEMPORARY (2026-12-07): Arch's fop 2.11-3 requires java-batik=1.19, while [extra] moved
+      # to 1.20 (2026-12-04), so pam-selinux's build dependencies cannot be installed. Arch's
+      # own 1.19 package from the Arch Linux Archive, signature checked against the Arch
+      # keyring; a build tool for pam's documentation only. Does nothing once fop accepts the
+      # current java-batik: then remove this step.
+      - name: java-batik 1.19 for fop (TEMPORARY)
+        run: |
+          if pacman -Si fop | grep -q 'java-batik=1\.19'; then
+            pacman -U --noconfirm https://archive.archlinux.org/packages/j/java-batik/java-batik-1.19-1-any.pkg.tar.zst
+          else
+            echo "::notice::fop accepts the current java-batik: remove this step"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build SELinux packages (those whose version is not published yet)
         shell: bash
