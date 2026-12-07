@@ -135,6 +135,11 @@ jobs:
     needs: [version, build]
     # Signing secrets live in the 'release' environment, which only master can use.
     environment: release
+    # Only this job may mint provenance attestations (OIDC token), not the image build.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -161,6 +166,18 @@ jobs:
           gpg --batch --yes --local-user "$KEY" --detach-sign --output SHA256SUMS.gpg SHA256SUMS
           gpgv --keyring ../keys/tungsten.pgp SHA256SUMS.gpg SHA256SUMS
           rm -rf "$GNUPGHOME"
+
+      # SLSA build provenance (Sigstore; public in the Rekor log): the signed manifest, and
+      # every file it lists (images, UKI, system extensions), tied to this workflow, run and
+      # commit. Check one with gh attestation verify <file> --repo <owner>/TungstenOS.
+      - name: Attest the release manifest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/SHA256SUMS
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
 
       - name: Publish
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
