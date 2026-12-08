@@ -84,7 +84,8 @@ for pkg in "${PKGS[@]}"; do
     cd "$SRC/$pkg"
     rm -f ./*.pkg.tar.zst
     # Once per folder: the list builds util-linux and systemd twice in the same one.
-    if ! grep -qx '# tungsten-group-rel' PKGBUILD; then
+    # (Not for the policy: it gets one combined revision below, as pkgrel has at most one dot.)
+    if [ "$pkg" != selinux-refpolicy-arch ] && ! grep -qx '# tungsten-group-rel' PKGBUILD; then
       sed -i "s/^pkgrel=\(.*\)/pkgrel=\1.$GROUP_REL/" PKGBUILD
       echo '# tungsten-group-rel' >> PKGBUILD
     fi
@@ -98,9 +99,11 @@ for pkg in "${PKGS[@]}"; do
       printf '\nprepare() { cd "${srcdir}/${_reponame}" && bash %q; }\n' \
         "$HERE/refpolicy-user-exec-content.sh" >> PKGBUILD
       # Our change to the policy gets its own revision: upstream's version alone would
-      # keep the published package (the repo never replaces a published file).
+      # keep the published package (the repo never replaces a published file). One
+      # number with the group's revision (100 x GROUP_REL + tungsten-rel; 1.1 before the
+      # group revision existed): raising either one raises it.
       rel=$(sed -n 's/^# tungsten-rel: //p' "$HERE/refpolicy-user-exec-content.sh")
-      sed -i "s/^pkgrel=\(.*\)/pkgrel=\1.$rel/" PKGBUILD
+      sed -i "s/^pkgrel=\(.*\)/pkgrel=\1.$(( GROUP_REL * 100 + rel ))/" PKGBUILD
     fi
     already_published && exit 0
     # Download and verify sources with retries, then build without re-fetching.
