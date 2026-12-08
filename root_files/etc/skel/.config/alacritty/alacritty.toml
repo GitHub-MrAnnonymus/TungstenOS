@@ -50,3 +50,10 @@ blue    = "#a4dfff"
 magenta = "#b4e5ff"
 cyan    = "#cfeeff"
 white   = "#f8fdff"
+
+# Ctrl+Insert copies too (as in browsers and most apps): a JetKVM copies from this computer
+# with it, and without the binding the shell got the key (a stray "~", nothing copied).
+[[keyboard.bindings]]
+key = "Insert"
+mods = "Control"
+action = "Copy"
