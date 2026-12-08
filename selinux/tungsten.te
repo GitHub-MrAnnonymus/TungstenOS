@@ -1372,10 +1372,6 @@ type tungsten_drmtap_exec_t;
 domain_type(tungsten_drmtap_t)
 domain_entry_file(tungsten_drmtap_t, tungsten_drmtap_exec_t)
 role user_r types tungsten_drmtap_t;
-# TEMPORARY: permissive for the first sessions with a KVM attached (cerberus), to collect
-# what both need (the VM has no KVM and no real GPU). Enforcing once that run is clean.
-permissive tungsten_ipkvm_t;
-permissive tungsten_drmtap_t;
 
 gen_require(`
 	type user_systemd_t, user_t;
@@ -1413,7 +1409,8 @@ allow tungsten_drmtap_t tungsten_ipkvm_t:unix_stream_socket { getattr getopt rea
 allow tungsten_drmtap_t tungsten_ipkvm_t:fifo_file { getattr read write };
 allow tungsten_ipkvm_t tungsten_drmtap_t:process { signal sigkill signull };
 
-# From the first sessions on cerberus (2026-12-07, both domains permissive).
+# From the first sessions on cerberus (2026-12-07, both domains permissive then; enforcing
+# since 2026-12-08, file transfer to ~/Downloads not yet tried with a KVM).
 gen_require(`
 	type user_dbusd_t, user_tmp_t, user_tmpfs_t, user_runtime_t, user_runtime_root_t;
 	type user_home_dir_t, home_root_t, xdg_config_t, xdg_data_t, xdg_cache_t, xdg_downloads_t;
@@ -1467,10 +1464,22 @@ files_tmpfs_file(tungsten_ipkvm_tmpfs_t)
 manage_files_pattern(tungsten_ipkvm_t, tungsten_ipkvm_tmpfs_t, tungsten_ipkvm_tmpfs_t)
 allow tungsten_ipkvm_t tungsten_ipkvm_tmpfs_t:file map;
 fs_tmpfs_filetrans(tungsten_ipkvm_t, tungsten_ipkvm_tmpfs_t, file)
-# Hyprland takes the dialog's buffers; without this the window never showed (Hyprland's
-# domain is enforcing). Both use the stdio the user manager (or a shell) hands them.
-allow user_t tungsten_ipkvm_t:fd use;
+# Hyprland takes the dialog's buffers (the descriptor rule below); without this the window
+# never showed (Hyprland's domain is enforcing).
 allow user_t tungsten_ipkvm_tmpfs_t:file { getattr map read write };
+# A read of the clipboard (the KVM's copy): the service hands a pipe through the compositor
+# to the app that owns the clipboard, which writes the text into it (refused, Hyprland
+# itself: "target computer's clipboard cannot be accessed").
+allow { user_t tungsten_flatpak_t } tungsten_ipkvm_t:fd use;
+allow { user_t tungsten_flatpak_t } tungsten_ipkvm_t:fifo_file { getattr write };
+optional_policy(`
+	gen_require(`
+		type chromium_t;
+	')
+	allow chromium_t tungsten_ipkvm_t:fd use;
+	allow chromium_t tungsten_ipkvm_t:fifo_file { getattr write };
+')
+# Both use the stdio the user manager (or a shell) hands them.
 allow { tungsten_ipkvm_t tungsten_drmtap_t } { user_systemd_t user_t }:fd use;
 allow { tungsten_ipkvm_t tungsten_drmtap_t } user_systemd_t:unix_stream_socket { getattr ioctl read write };
 userdom_use_inherited_user_terminals({ tungsten_ipkvm_t tungsten_drmtap_t })
