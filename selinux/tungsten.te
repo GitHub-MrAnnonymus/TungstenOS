@@ -1413,6 +1413,73 @@ allow tungsten_drmtap_t tungsten_ipkvm_t:unix_stream_socket { getattr getopt rea
 allow tungsten_drmtap_t tungsten_ipkvm_t:fifo_file { getattr read write };
 allow tungsten_ipkvm_t tungsten_drmtap_t:process { signal sigkill signull };
 
+# From the first sessions on cerberus (2026-12-07, both domains permissive).
+gen_require(`
+	type user_dbusd_t, user_tmp_t, user_tmpfs_t, user_runtime_t, user_runtime_root_t;
+	type user_home_dir_t, home_root_t, xdg_config_t, xdg_data_t, xdg_cache_t, xdg_downloads_t;
+	type gnome_xdg_config_t, mesa_shader_cache_t, fonts_cache_t, session_dbusd_runtime_t;
+	type var_lib_t, usr_t, init_runtime_t, systemd_unit_t;
+')
+# The approved KVMs (~/.config/ipkvm-os-services): only the service (and --approve-kvm,
+# which runs in its domain) writes them; the rest of the user's configuration it only reads.
+type tungsten_ipkvm_config_t;
+files_type(tungsten_ipkvm_config_t)
+filetrans_pattern({ tungsten_ipkvm_t user_t }, xdg_config_t, tungsten_ipkvm_config_t, dir, "ipkvm-os-services")
+manage_dirs_pattern({ tungsten_ipkvm_t user_t }, tungsten_ipkvm_config_t, tungsten_ipkvm_config_t)
+manage_files_pattern({ tungsten_ipkvm_t user_t }, tungsten_ipkvm_config_t, tungsten_ipkvm_config_t)
+allow user_t tungsten_ipkvm_config_t:{ dir file } { relabelfrom relabelto };
+allow tungsten_ipkvm_t { home_root_t user_home_dir_t xdg_config_t xdg_data_t xdg_cache_t }:dir { getattr search };
+allow tungsten_ipkvm_t xdg_config_t:dir { add_name write };	# the folder above, the first time
+allow tungsten_ipkvm_t { xdg_config_t gnome_xdg_config_t }:dir list_dir_perms;
+allow tungsten_ipkvm_t { xdg_config_t gnome_xdg_config_t }:file { getattr map open read };	# GTK settings (the dialog)
+# Received files go to ~/Downloads.
+allow tungsten_ipkvm_t xdg_downloads_t:dir { add_name getattr open read remove_name search write };
+allow tungsten_ipkvm_t xdg_downloads_t:file { create getattr open rename setattr unlink write };
+# Mesa's shader cache (VAAPI, the dialog's GL), fonts, icons from the Flatpak exports.
+manage_dirs_pattern(tungsten_ipkvm_t, mesa_shader_cache_t, mesa_shader_cache_t)
+manage_files_pattern(tungsten_ipkvm_t, mesa_shader_cache_t, mesa_shader_cache_t)
+allow tungsten_ipkvm_t mesa_shader_cache_t:file map;
+allow tungsten_ipkvm_t xdg_cache_t:file { getattr map open read };	# fontconfig's cache
+miscfiles_read_fonts(tungsten_ipkvm_t)
+allow tungsten_ipkvm_t fonts_cache_t:dir list_dir_perms;
+allow tungsten_ipkvm_t fonts_cache_t:file { getattr map open read };
+allow tungsten_ipkvm_t var_lib_t:dir search;
+allow tungsten_ipkvm_t flatpak_content_t:dir list_dir_perms;
+allow tungsten_ipkvm_t flatpak_content_t:file { getattr map open read };
+allow tungsten_ipkvm_t usr_t:file map;
+fs_getattr_tmpfs(tungsten_ipkvm_t)
+fs_getattr_xattr_fs(tungsten_ipkvm_t)
+kernel_read_device_sysctls(tungsten_ipkvm_t)	# /proc/sys/dev (i915 perf limits)
+dev_read_urand(tungsten_ipkvm_t)
+allow tungsten_ipkvm_t self:process getcap;
+allow tungsten_ipkvm_t { init_runtime_t systemd_unit_t }:dir { getattr search };
+# The session: Wayland (clipboard, the dialog), the D-Bus session bus, shared memory both
+# ways, and the descriptors that come with a paste (a pipe from the app that copied).
+allow tungsten_ipkvm_t { user_runtime_root_t user_runtime_t user_tmp_t }:dir { getattr search };
+allow tungsten_ipkvm_t { user_tmp_t session_dbusd_runtime_t }:sock_file write;
+allow tungsten_ipkvm_t user_t:unix_stream_socket connectto;
+allow tungsten_ipkvm_t user_dbusd_t:unix_stream_socket connectto;
+allow tungsten_ipkvm_t { user_tmp_t user_tmpfs_t }:file { getattr map open read write };
+allow tungsten_ipkvm_t { user_t tungsten_flatpak_t }:fd use;
+allow tungsten_ipkvm_t { user_t tungsten_flatpak_t }:fifo_file { getattr write };
+type tungsten_ipkvm_tmpfs_t;	# its memfds (the dialog's window buffers)
+files_tmpfs_file(tungsten_ipkvm_tmpfs_t)
+manage_files_pattern(tungsten_ipkvm_t, tungsten_ipkvm_tmpfs_t, tungsten_ipkvm_tmpfs_t)
+allow tungsten_ipkvm_t tungsten_ipkvm_tmpfs_t:file map;
+fs_tmpfs_filetrans(tungsten_ipkvm_t, tungsten_ipkvm_tmpfs_t, file)
+# Hyprland takes the dialog's buffers; without this the window never showed (Hyprland's
+# domain is enforcing). Both use the stdio the user manager (or a shell) hands them.
+allow user_t tungsten_ipkvm_t:fd use;
+allow user_t tungsten_ipkvm_tmpfs_t:file { getattr map read write };
+allow { tungsten_ipkvm_t tungsten_drmtap_t } { user_systemd_t user_t }:fd use;
+allow { tungsten_ipkvm_t tungsten_drmtap_t } user_systemd_t:unix_stream_socket { getattr ioctl read write };
+userdom_use_inherited_user_terminals({ tungsten_ipkvm_t tungsten_drmtap_t })
+allow user_systemd_t tungsten_ipkvm_t:file ioctl;
+allow user_systemd_t tungsten_drmtap_t:dir search;
+allow user_systemd_t tungsten_drmtap_t:process { signal sigkill signull };
+# The helper drops every capability but CAP_SYS_ADMIN (cap_set_proc).
+allow tungsten_drmtap_t self:process setcap;
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no

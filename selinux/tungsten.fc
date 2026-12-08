@@ -87,3 +87,5 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 # IP-KVM OS Services (ipkvm extension)
 /usr/bin/ipkvm-os-services				--	gen_context(system_u:object_r:tungsten_ipkvm_exec_t)
 /usr/lib/ipkvm-os-services/drmtap-helper		--	gen_context(system_u:object_r:tungsten_drmtap_exec_t)
+# The approved KVMs: written only by the service (tungsten_ipkvm_config_t, tungsten.te).
+HOME_DIR/\.config/ipkvm-os-services(/.*)?		gen_context(system_u:object_r:tungsten_ipkvm_config_t)
