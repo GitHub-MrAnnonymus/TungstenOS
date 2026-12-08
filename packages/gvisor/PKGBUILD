@@ -4,9 +4,9 @@
 # contains the release tag's commit (scripts/update/gvisor.sh finds it).
 
 pkgname=gvisor
-pkgver=20261130.0
-_commit=f39412928ae8f0b84806dd97dfd5c19ed5ec9abf  # go branch, contains tag release-20261130.0
-pkgrel=2
+pkgver=20261207.0
+_commit=477588b4b4be4c7f7cf839187d80e2dde0b9cc9d  # go branch, contains tag release-20261207.0
+pkgrel=1
 pkgdesc='Application kernel for containers: runsc, the OCI runtime, and its sidecars'
 arch=(x86_64)
 url='https://gvisor.dev'
