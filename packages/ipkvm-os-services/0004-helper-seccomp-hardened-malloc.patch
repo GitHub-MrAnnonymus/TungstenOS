@@ -1,0 +1,31 @@
+--- a/helper/drmtap-helper.c
++++ b/helper/drmtap-helper.c
+@@ -259,6 +259,28 @@
+         }
+     }
+ 
++    /* TungstenOS: hardened_malloc is preloaded into every program
++     * (/etc/ld.so.preload, also with file capabilities), and libdrm allocates in
++     * the grab path (drmModeGetFB2). Unlike glibc's malloc it maps memory
++     * PROT_NONE and opens it with mprotect, returns it with madvise, moves large
++     * blocks with mremap and reseeds from getrandom. mprotect only without
++     * PROT_EXEC: the helper still cannot make memory executable. */
++    {
++        int rc = seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(mprotect), 1,
++                                  SCMP_A2(SCMP_CMP_MASKED_EQ, PROT_EXEC, 0));
++        const int malloc_calls[] = {
++            SCMP_SYS(madvise), SCMP_SYS(mremap), SCMP_SYS(getrandom),
++        };
++        for (size_t i = 0; rc == 0 && i < sizeof(malloc_calls) / sizeof(malloc_calls[0]); i++)
++            rc = seccomp_rule_add(ctx, SCMP_ACT_ALLOW, malloc_calls[i], 0);
++        if (rc != 0) {
++            seccomp_release(ctx);
++            fprintf(stderr, "drmtap-helper: seccomp allocator rule failed: %s\n",
++                    strerror(-rc));
++            return -1;
++        }
++    }
++
+     int ret = seccomp_load(ctx);
+     seccomp_release(ctx);
+ 

@@ -12,6 +12,8 @@
 # - 0003: the helper at this package's path, not /usr/local/libexec: upstream falls back
 #   to that when OS_SERVICES_DRMTAP_HELPER is not in the environment (a start from a
 #   shell, or a unit without it), and capture then fails with EACCES.
+# - 0004 (libdrmtap): the helper's seccomp filter allows hardened_malloc's calls (mprotect
+#   without PROT_EXEC, madvise, mremap, getrandom); it killed the helper on the first grab.
 # libdrmtap (screen capture through the scanout) is built here with upstream's patches; its
 # helper is the only privileged part: 0750 root:ipkvm-capture with cap_sys_admin, which the
 # extension build sets (components/ipkvm/capabilities: a package cannot carry it there).
@@ -43,6 +45,7 @@ source=("os-services-$pkgver.tar.gz::https://codeload.github.com/jetkvm/os-servi
         0001-no-terminal.patch
         0002-system-ffmpeg.patch
         0003-helper-path.patch
+        0004-helper-seccomp-hardened-malloc.patch
         ipkvm-os-services.service
         ipkvm-os-services.sysusers)
 sha256sums=('eb5435cf0e3f72e9b9e80bb64395b3b22a59104935f9b583b21299890342f8b9'
@@ -50,6 +53,7 @@ sha256sums=('eb5435cf0e3f72e9b9e80bb64395b3b22a59104935f9b583b21299890342f8b9'
             '29ab38a711ada9f96b2c11472b1edadd97ea68a8e5387ea31028e0045bd188cb'
             '9232a8c8d6c1e79c18eba9ee3b2f9af25bf13316327c470098184406a089d801'
             'a7a5a5ef77174d5538ee7a8e2e0ef7b5ad3c53eca9fc2c446bb23456355bb2b1'
+            '741a132c4692c6b6e2459059bcb130477363fcff940cdc3ac7e170ff475c0d60'
             '9365243c8eff042a72806e229895b5ef1993bb3a756ee73d0d51c2c26b0482f4'
             '350a86408179c748f594c80a5ef8b20e31bac0a3b0280e635613017496be9a42')
 
@@ -67,6 +71,7 @@ prepare() {
 	for p in "$srcdir/os-services-$pkgver"/packaging/libdrmtap/*.patch; do
 		patch -Np1 -i "$p"
 	done
+	patch -Np1 -i ../0004-helper-seccomp-hardened-malloc.patch
 	# The service reads libdrmtap's structs through its own copy of this header (upstream's
 	# check in packaging/libdrmtap/build.sh).
 	cmp include/drmtap.h "$srcdir/os-services-$pkgver/src/video/kms/native/drmtap.h"
