@@ -7,7 +7,9 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/ipkvm-os-services
+# --run: without it, the program registers its own unit in ~/.config/systemd/user (which
+# then overrides this one, without the environment below), starts that and exits.
+ExecStart=/usr/bin/ipkvm-os-services --run
 # libdrmtap and its capture helper live here, not in /usr/local (upstream's default).
 Environment=OS_SERVICES_DRMTAP_LIB=/usr/lib/ipkvm-os-services/libdrmtap.so.0
 Environment=OS_SERVICES_DRMTAP_HELPER=/usr/lib/ipkvm-os-services/drmtap-helper
