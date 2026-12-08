@@ -77,6 +77,7 @@ run dux-search      scripts/update/git-tag.sh dux-search https://github.com/duxl
 run aquamarine      scripts/update/aquamarine.sh
 run hyprland        scripts/update/hyprland.sh
 run oo7             scripts/update/oo7.sh
+run ipkvm-os-services scripts/update/ipkvm-os-services.sh
 run qt-rebuild      scripts/update/qt-rebuild.sh
 run soname-rebuild  scripts/update/soname-rebuild.sh
 push_branch
