@@ -1,0 +1,16 @@
+--- a/src/supervisor/linux.rs
++++ b/src/supervisor/linux.rs
+@@ -35,9 +35,11 @@
+ const OS_SERVICES_INTERFACE: [u8; 3] = [0xff, 0x4a, 0x01];
+ /// Where the helper goes to hold its capability: the files of the service
+ /// belong to the user.
+-const INSTALLED_HELPER: &str = "/usr/local/libexec/drmtap-helper";
++/// TungstenOS: the package's own copy, which the ipkvm extension gives its
++/// group and capability (no /usr/local on TungstenOS).
++const INSTALLED_HELPER: &str = "/usr/lib/ipkvm-os-services/drmtap-helper";
+ /// The file next to the installed helper that states its version.
+-const INSTALLED_HELPER_VERSION: &str = "/usr/local/libexec/drmtap-helper.version";
++const INSTALLED_HELPER_VERSION: &str = "/usr/lib/ipkvm-os-services/drmtap-helper.version";
+ /// The version of the capture helper that this build carries. An update
+ /// from the KVM replaces the service and leaves the helper, which only an
+ /// administrator can replace, so the service compares versions: it captures
