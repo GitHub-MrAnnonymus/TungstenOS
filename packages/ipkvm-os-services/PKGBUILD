@@ -31,7 +31,7 @@ depends=(ffmpeg
          libva
          openssl
          zenity)
-makedepends=(cargo meson ninja pkgconf mesa)
+makedepends=(cargo clang meson ninja pkgconf mesa)   # clang: libclang for bindgen
 optdepends=('openh264: encode in software where the graphics driver has no H.264 encoder'
             'nvidia-utils: NVENC on the NVIDIA driver')
 options=(!lto)
