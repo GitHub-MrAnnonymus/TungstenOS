@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the image: SELinux-labeled EROFS /usr, dm-verity tree, signed UKI, and one
 # signed system extension (sysext) per directory in components/.
-# Env: OS_BUILD_TAG, UPDATE_URL, TUNGSTEN_REPO,
+# Env: OS_BUILD_TAG, UPDATE_URL, TUNGSTEN_REPO, [PROVENANCE_REPO],
 #      SB_DIR (db.key, db.pem, tpm2-pcr-private-key.pem, and optionally
 #      tpm2-pcr-public-key.pem, which replaces keys/: install/dev/build.sh)
 set -euo pipefail
@@ -85,6 +85,7 @@ PACKAGES=(
   oo7 gcr wl-clipboard grim slurp libnotify xdg-utils udiskie  # oo7: Secret Service (Rust); gcr: its password prompt
   power-profiles-daemon trivalent android-tools tailscale  # Bazaar: a Flatpak (default-flatpaks)
   sequoia-chameleon-gnupg  # update signatures checked with Sequoia (/usr/lib/tungsten/sq/gpg)
+  github-cli  # build provenance of updates checked with gh attestation verify (/usr/lib/tungsten/provenance)
   usbmuxd  # iPhone pairing ("Trust this computer"), needed for USB tethering from an iPhone
 
   # Dev containers: rootless Podman with gVisor as its only runtime (visorbox, runsc)
@@ -168,6 +169,16 @@ install -Dm644 "$SEBUILD"/tungsten.pp "$WORKDIR$STAGE"/tungsten.pp
 install -Dm755 "$SRC"/scripts/remove-suid.sh "$WORKDIR$STAGE"/remove-suid.sh
 
 sed -i "s|@UPDATE_URL@|${UPDATE_URL}|; s|@IMAGE_ID@|${IMAGE_ID}|g" "$WORKDIR"/usr/lib/sysupdate.d/*.transfer
+# Build provenance of updates (/usr/lib/tungsten/provenance): the repository whose build.yml
+# must have built a release's SHA256SUMS, from a GitHub update URL. Off for other sources
+# (dev builds with no releases). warn: reported only, until enforce is switched on.
+if [[ $UPDATE_URL =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/ ]]; then
+  printf 'MODE=warn\nREPO=%s\n' "${BASH_REMATCH[1]}" > "$WORKDIR"/usr/lib/tungsten/provenance.conf
+elif [ -n "${PROVENANCE_REPO:-}" ]; then   # dev builds (install/dev): the checkout's repository
+  printf 'MODE=warn\nREPO=%s\n' "$PROVENANCE_REPO" > "$WORKDIR"/usr/lib/tungsten/provenance.conf
+else
+  printf 'MODE=off\nREPO=\n' > "$WORKDIR"/usr/lib/tungsten/provenance.conf
+fi
 # LOGO: the icon name of the mark (/usr/share/icons/hicolor/scalable/apps/tungstenos.svg).
 # ID: our own, with ID_LIKE=arch for tools that look for Arch. With ID=arch, programs
 # that know the Arch logo (DankMaterialShell's system logo) show it instead of LOGO.

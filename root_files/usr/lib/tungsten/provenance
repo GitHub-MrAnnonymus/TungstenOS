@@ -1,0 +1,70 @@
+#!/bin/bash
+# Checks that a release's SHA256SUMS was built by this repository's build.yml on master, on
+# a GitHub-hosted runner (its GitHub artifact attestation, SLSA provenance in the public
+# Sigstore log), the same policy the image build applies to the [tungsten] packages.
+# Called by the update signature check (/usr/lib/tungsten/sq/gpg) after Sequoia accepted
+# the signature, with the file it accepted; also usable by hand:
+#   /usr/lib/tungsten/provenance SHA256SUMS
+#
+# The attestation comes from GitHub's API by the file's digest (public, no account), and gh
+# verifies it against Sigstore's trust roots, which it keeps current through TUF in the
+# cache. A digest that verified is remembered there; anything else is checked again next
+# time. Results go to the journal (journalctl -t tungsten-provenance) and to $CACHE/last.
+#
+# Mode, from provenance.conf: warn (report, exit 0), enforce (exit 1 without valid
+# provenance, which fails the signature check and so the update), off.
+set -uo pipefail
+file=${1:?usage: provenance SHA256SUMS}
+CONF=/usr/lib/tungsten/provenance.conf
+CACHE=${TUNGSTEN_PROVENANCE_CACHE:-/var/cache/tungsten-provenance}
+MODE=off REPO=
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+case $MODE in warn|enforce) ;; *) exit 0 ;; esac
+[[ $REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { MODE=warn; REPO=; }
+
+digest=$(sha256sum "$file" | cut -d' ' -f1)
+mkdir -p -m 0700 "$CACHE" 2>/dev/null
+
+# report OK|FAIL MESSAGE
+report() {
+  local state=$1 msg=$2 prio=info
+  [ "$state" = OK ] || prio=warning
+  logger -t tungsten-provenance -p "daemon.$prio" -- "$msg (SHA256SUMS sha256:$digest, mode $MODE)"
+  if [ -d "$CACHE" ] && [ -w "$CACHE" ]; then
+    printf 'state=%s\ndigest=%s\nat=%s\nmessage=%s\n' "$state" "$digest" "$(date -u +%FT%TZ)" "$msg" \
+      > "$CACHE/last.tmp" && mv -f "$CACHE/last.tmp" "$CACHE/last"
+  fi
+  if [ "$state" = OK ] || [ "$MODE" = warn ]; then exit 0; fi
+  echo "tungsten-provenance: $msg" >&2
+  exit 1
+}
+
+[ -n "$REPO" ] || report FAIL "no repository configured in $CONF"
+[ -f "$CACHE/verified/$digest" ] && exit 0
+
+work=$(mktemp -d) || report FAIL "no temporary folder"
+trap 'rm -rf "$work"' EXIT
+
+# Every attestation GitHub has for this digest, one Sigstore bundle per line.
+if ! curl -fsS --max-time 30 --retry 2 -H 'Accept: application/vnd.github+json' \
+    -o "$work/attestations.json" "https://api.github.com/repos/$REPO/attestations/sha256:$digest" 2>"$work/curl.err"; then
+  if grep -q 'error: 404' "$work/curl.err"; then
+    report FAIL "no build provenance for this release: it was not built by the TungstenOS workflow"
+  fi
+  report FAIL "could not fetch the build provenance: $(tr '\n' ' ' < "$work/curl.err")"
+fi
+jq -c '.attestations[]?.bundle | select(. != null)' "$work/attestations.json" > "$work/bundles.jsonl" 2>/dev/null
+[ -s "$work/bundles.jsonl" ] || report FAIL "GitHub returned no usable attestation for this release"
+
+mkdir -p "$work/home"
+if out=$(cd "$work" && env -i PATH=/usr/bin HOME="$work/home" GH_CONFIG_DIR="$work/home/gh" \
+    XDG_CACHE_HOME="$CACHE" XDG_DATA_HOME="$work/home" XDG_STATE_HOME="$work/home" \
+    GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1 NO_COLOR=1 \
+    timeout 120 gh attestation verify "$file" --bundle "$work/bundles.jsonl" \
+      --repo "$REPO" --signer-workflow "$REPO/.github/workflows/build.yml" \
+      --source-ref refs/heads/master --deny-self-hosted-runners 2>&1); then
+  mkdir -p "$CACHE/verified" 2>/dev/null && : > "$CACHE/verified/$digest"
+  report OK "build provenance verified: $REPO build.yml on master, GitHub-hosted runner"
+fi
+report FAIL "build provenance does not verify: $(grep -m3 -iE 'error|fail|match' <<<"$out" | tr '\n' ' ')"

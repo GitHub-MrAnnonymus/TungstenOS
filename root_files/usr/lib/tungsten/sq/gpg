@@ -6,11 +6,40 @@
 # that option and --auto-key-import only import a signing key embedded in the signature,
 # and the release key is complete in the keyring, so both are dropped. The rest goes to
 # gpg-sq unchanged; it exits 0 only for a good signature by a key in the keyring.
+#
+# Build provenance: systemd-pull passes SHA256SUMS on stdin ("--verify <signature> -").
+# Those exact bytes are kept in a file, Sequoia checks the signature on the file, and once
+# it is good, /usr/lib/tungsten/provenance checks that build.yml on master built them (a
+# GitHub artifact attestation). Whatever sysupdate then installs is listed in this file
+# with its checksum, so the check covers every file of the update. Its mode
+# (/usr/lib/tungsten/provenance.conf): warn reports and lets the update go ahead, enforce
+# refuses an update without valid provenance.
+verify=0 stdin=0
 for a; do
   shift
   case $a in
     --auto-key-import|--import-options=*) ;;
+    --verify) verify=1; set -- "$@" "$a" ;;
+    -) stdin=1; set -- "$@" "$a" ;;
     *) set -- "$@" "$a" ;;
   esac
 done
-exec /usr/bin/gpg-sq "$@"
+[ "$verify" = 1 ] && [ "$stdin" = 1 ] || exec /usr/bin/gpg-sq "$@"
+
+data=$(mktemp) || exit 2
+trap 'rm -f "$data"' EXIT
+cat > "$data" || exit 2
+# The same arguments with the file in place of "-" (the last argument).
+n=$#
+i=0
+for a; do
+  i=$((i + 1))
+  shift
+  if [ "$i" = "$n" ] && [ "$a" = - ]; then set -- "$@" "$data"; else set -- "$@" "$a"; fi
+done
+/usr/bin/gpg-sq "$@" || exit
+# Only enforce mode may fail the check: in warn mode not even a crash of the provenance
+# check can stop an update (the one that would bring its fix).
+/usr/lib/tungsten/provenance "$data" && exit 0
+grep -qx 'MODE=enforce' /usr/lib/tungsten/provenance.conf 2>/dev/null && exit 1
+exit 0

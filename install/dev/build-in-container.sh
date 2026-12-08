@@ -50,8 +50,12 @@ fi
 TAG=$(date -u +'%Y%m%d%H%M')
 # Secure Boot database updates signed with the development KEK (SB_PUB=$DEV/keys
 # keys/sign-efi-update.sh ...), not the release ones, which the VM firmware would refuse.
+# The update provenance check (build.sh, /usr/lib/tungsten/provenance) against the checkout's
+# GitHub repository, in warn mode: the VM's own updates have no attestation (a warning), a
+# release's SHA256SUMS checked by hand verifies.
+PROVENANCE_REPO=$(sed -nE 's#^[[:space:]]*url = (https://github\.com/|git@github\.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_-]+)(\.git)?$#\2#p' /src/.git/config 2>/dev/null | head -1)
 OS_BUILD_TAG=$TAG UPDATE_URL=https://tungsten.invalid/ TUNGSTEN_REPO=$TUNGSTEN_REPO SB_DIR=$K SB_UPDATES_DIR=$K/updates \
-  bash /src/build.sh
+  PROVENANCE_REPO=$PROVENANCE_REPO bash /src/build.sh
 B=/state/builds/$TAG
 mkdir -p "$B"
 cp /tungsten/out/* "$B/"
