@@ -9,7 +9,8 @@
 # The attestation comes from GitHub's API by the file's digest (public, no account), and gh
 # verifies it against Sigstore's trust roots, which it keeps current through TUF in the
 # cache. A digest that verified is remembered there; anything else is checked again next
-# time. Results go to the journal (journalctl -t tungsten-provenance) and to $CACHE/last.
+# time. Every run, a remembered digest included, reports to the journal
+# (journalctl -t tungsten-provenance) and to $CACHE/last.
 #
 # Mode, from provenance.conf: warn (report, exit 0), enforce (exit 1 without valid
 # provenance, which fails the signature check and so the update), off.
@@ -41,7 +42,8 @@ report() {
 }
 
 [ -n "$REPO" ] || report FAIL "no repository configured in $CONF"
-[ -f "$CACHE/verified/$digest" ] && exit 0
+[ -f "$CACHE/verified/$digest" ] &&
+  report OK "build provenance verified earlier (cached): $REPO build.yml on master, GitHub-hosted runner"
 
 work=$(mktemp -d) || report FAIL "no temporary folder"
 trap 'rm -rf "$work"' EXIT
