@@ -2,9 +2,9 @@
 # Rollback protection: the lowest epoch allowed to start, kept in the TPM where an older
 # TungstenOS cannot lower it.
 #
-# Each version carries an epoch (TUNGSTEN_EPOCH in os-release, from the repository's
-# rollback-epoch file), raised with every kernel update (kernel/update-kernel.sh) and by
-# hand for other holes reachable before login. A version whose epoch is below the floor
+# Each version carries an epoch (TUNGSTEN_EPOCH in os-release), raised by the build when
+# the image fixes something (scripts/rollback-epoch.sh: a new upstream version of a
+# package on rollback-watchlist, or a fix in the Arch Security Tracker). A version whose epoch is below the floor
 # is refused before the disk passphrase (boot-warning), so an old, vulnerable TungstenOS
 # that is still signed cannot be put back on the disk to take the passphrase.
 #

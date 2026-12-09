@@ -217,11 +217,15 @@ sed -i -e 's/^NAME=.*/NAME="TungstenOS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Tun
 grep -qx 'ID=tungstenos' "$WORKDIR"/usr/lib/os-release
 printf 'ID_LIKE=arch\nLOGO=tungstenos\n' >> "$WORKDIR"/usr/lib/os-release
 # Rollback protection epoch (/usr/lib/tungsten/rollback): versions below the floor in the
-# TPM are refused before the disk passphrase. It lives in the repository's rollback-epoch
-# file: the kernel updater raises it with every kernel update, and it is raised by hand
-# for other holes reachable before login; ordinary releases keep it.
-TUNGSTEN_EPOCH=$(cat "$SRC"/rollback-epoch)
-[[ $TUNGSTEN_EPOCH =~ ^[1-9][0-9]{0,8}$ ]] || { echo "rollback-epoch: not a number" >&2; exit 1; }
+# TPM are refused before the disk passphrase. scripts/rollback-epoch.sh raises it over the
+# previous image's (PREVIOUS_IMAGE: its .packages and .epoch, downloaded by build.yml) when
+# a watched package has a new upstream version or Arch lists a fix; the rollback-epoch
+# file is the lowest it can be. Published as <image>.epoch for the next build.
+pacman --root "$WORKDIR" --dbpath "$WORKDIR"/var/lib/pacman -Q > "$WORKDIR.packages"
+TUNGSTEN_EPOCH=$(bash "$SRC"/scripts/rollback-epoch.sh "$WORKDIR.packages" "${PREVIOUS_IMAGE:-}")
+rm -f "$WORKDIR.packages"
+[[ $TUNGSTEN_EPOCH =~ ^[1-9][0-9]{0,8}$ ]] || { echo "rollback epoch: not a number" >&2; exit 1; }
+echo "$TUNGSTEN_EPOCH" > "$OUT/${IMAGE_ID}_${OS_BUILD_TAG}.epoch"
 cat >> "$WORKDIR"/usr/lib/os-release <<EOF
 IMAGE_ID=${IMAGE_ID}
 IMAGE_VERSION=${OS_BUILD_TAG}

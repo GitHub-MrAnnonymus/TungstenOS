@@ -155,11 +155,27 @@ jobs:
           echo "$TPM2_PCR_KEY" | base64 -d > /tmp/sbsign/tpm2-pcr-private-key.pem
           chmod 600 /tmp/sbsign/*
 
+      # The newest published image's package list and rollback epoch, for
+      # scripts/rollback-epoch.sh. Missing files (no image yet, or one built before epochs
+      # were published) leave the epoch to the rollback-epoch file.
+      - name: Previous image
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/previous-image
+          gh release download experimental --dir /tmp/previous-image --pattern '*.packages' --pattern '*.epoch' ||
+            echo "No previous image files: the epoch comes from rollback-epoch"
+          ls -l /tmp/previous-image
+
       - name: Build
         env:
           OS_BUILD_TAG: ${{ needs.version.outputs.tag }}
           UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/
           SB_DIR: /tmp/sbsign
+          PREVIOUS_IMAGE: /tmp/previous-image
         run: bash build.sh
 
       - name: Remove signing material

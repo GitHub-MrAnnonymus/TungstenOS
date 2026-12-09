@@ -1,0 +1,121 @@
+# Packages whose new upstream versions raise the rollback protection epoch
+# (scripts/rollback-epoch.sh). One shell glob pattern per line, matched against the package
+# names in the image. A rebuild (only the pkgrel changes) does not count.
+#
+# Listed: what an attacker can reach on an older version once the user unlocks the disk,
+# from the network, from files and web content, or from a device plugged in. A package
+# missing here only means its fixes do not raise the epoch on their own: the Arch Security
+# Tracker still does when it lists the fix, and rollback-epoch can be raised by hand.
+
+# Kernel, firmware, microcode
+linux-tungsten
+linux-firmware*
+sof-firmware
+intel-ucode
+amd-ucode
+
+# Boot, disk encryption, TPM
+systemd*
+cryptsetup
+device-mapper
+tpm2-tss
+tpm2-tools
+util-linux*
+kmod
+
+# Core libraries
+glibc
+openssl
+openssl-3
+gnutls
+nss
+libgcrypt
+libtasn1
+p11-kit
+ca-certificates*
+zlib
+zlib-ng
+xz
+zstd
+brotli
+expat
+libxml2
+sqlite
+libarchive
+glib2
+dbus*
+
+# Login, privileges, sandboxing
+pam*
+shadow*
+polkit
+libselinux
+libseccomp
+libcap
+bubblewrap
+flatpak
+gvisor
+visorbox
+hardened_malloc
+usbguard
+
+# Network
+networkmanager
+wpa_supplicant
+bluez*
+openssh
+libssh
+libssh2
+curl
+libnghttp2
+libnghttp3
+libsoup3
+krb5
+tailscale
+dnscrypt-proxy
+firewalld
+nftables
+ntpd-rs
+avahi
+
+# Media, images, fonts (reachable from web content and files)
+mesa
+vulkan-intel
+vulkan-radeon
+ffmpeg
+gstreamer
+gst-plugins-*
+libwebp
+libjpeg-turbo
+libpng
+libtiff
+giflib
+libavif
+libjxl
+freetype2
+harfbuzz
+fontconfig
+pipewire*
+wireplumber
+
+# Desktop
+hyprland
+aquamarine
+quickshell
+greetd*
+qt6-base
+qt6-declarative
+qt6-wayland
+qt6-svg
+qt6-multimedia*
+wayland
+libinput
+xdg-desktop-portal*
+udisks2
+fwupd
+gnupg
+gpgme
+sequoia-chameleon-gnupg
+
+# Browser
+trivalent
