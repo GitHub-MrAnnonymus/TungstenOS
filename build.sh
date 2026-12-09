@@ -180,6 +180,12 @@ elif [ -n "${PROVENANCE_REPO:-}" ]; then   # dev builds (install/dev): the check
 else
   printf 'MODE=off\nREPO=\n' > "$WORKDIR"/usr/lib/tungsten/provenance.conf
 fi
+# Rollback protection: the deletion policy of its TPM indexes as the binary digest
+# tpm2_nvdefine reads (from POLICY in the script). A file in /usr/lib (lib_t), because the
+# tpm2-tools domain cannot read temporary files.
+pol=$(sed -n 's/^POLICY=\([0-9a-f]\{64\}\)$/\1/p' "$WORKDIR"/usr/lib/tungsten/rollback)
+[ ${#pol} -eq 64 ] || { echo "no POLICY in /usr/lib/tungsten/rollback" >&2; exit 1; }
+printf '%b' "$(sed 's/../\\x&/g' <<<"$pol")" > "$WORKDIR"/usr/lib/tungsten/rollback.policy
 # LOGO: the icon name of the mark (/usr/share/icons/hicolor/scalable/apps/tungstenos.svg).
 # ID: our own, with ID_LIKE=arch for tools that look for Arch. With ID=arch, programs
 # that know the Arch logo (DankMaterialShell's system logo) show it instead of LOGO.

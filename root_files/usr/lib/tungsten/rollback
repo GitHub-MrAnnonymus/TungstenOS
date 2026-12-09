@@ -35,8 +35,12 @@ BASE_ATTRS=0x02042404
 WRITTEN=0x20000000
 WRITELOCKED=0x00000800
 # PolicyCommandCode(TPM2_CC_NV_UndefineSpaceSpecial), SHA-256: only that command, which
-# also needs platform authorization, may delete either index.
+# also needs platform authorization, may delete either index. The build writes it in binary
+# to POLICY_FILE for tpm2_nvdefine: tpm2-tools run in their own SELinux domain (tpm2_t),
+# which cannot read temporary files, so nothing is passed through /tmp (the base value
+# goes through stdin).
 POLICY=1d2dc485e177ddd0a40a344913ceeb420caa093c42587d2e1b132b157ccb5db0
+POLICY_FILE=${TUNGSTEN_ROLLBACK_POLICY:-/usr/lib/tungsten/rollback.policy}
 
 OS_RELEASE=${TUNGSTEN_OS_RELEASE:-}
 if [ -z "$OS_RELEASE" ]; then
@@ -64,8 +68,17 @@ attributes() {
   [[ $attrs =~ ^0x[0-9a-fA-F]+$ ]] && [ "$policy" = "$POLICY" ] && echo "$attrs"
 }
 
-# Prints "missing" (neither index), "ours" (both as set up, the base written and locked)
-# or "foreign" (anything else).
+# index INDEX ATTRS BITS: "none" (no such index), "ok" (our policy, and ATTRS plus at most
+# the TPM-set BITS) or "foreign".
+index() {
+  local a
+  tpm2_nvreadpublic "$1" >/dev/null 2>&1 || { echo none; return; }
+  a=$(attributes "$1")
+  if [ -n "$a" ] && (( (a & ~$3) == $2 )); then echo ok; else echo foreign; fi
+}
+
+# Prints "missing" (neither index), "ours" (both as set up, the base written and locked),
+# "incomplete" (a setup that stopped halfway: provision finishes it) or "foreign".
 state() {
   local c b
   c=$(attributes "$COUNTER")
@@ -78,6 +91,9 @@ state() {
      (( (c & ~WRITTEN) == COUNTER_ATTRS && (c & WRITTEN) )) &&
      (( (b & ~(WRITTEN | WRITELOCKED)) == BASE_ATTRS && (b & WRITTEN) && (b & WRITELOCKED) )); then
     echo ours
+  elif [ "$(index "$COUNTER" "$COUNTER_ATTRS" "$WRITTEN")" = ok ] &&
+       [ "$(index "$BASE" "$BASE_ATTRS" $((WRITTEN | WRITELOCKED)))" != foreign ]; then
+    echo incomplete
   else
     echo foreign
   fi
@@ -107,26 +123,38 @@ case "${1:-}" in
     s=$(state)
     echo "indexes: $COUNTER, $BASE: $s"
     if [ "$s" = ours ]; then f=$(floor) || f="unreadable"; echo "floor:   $f"; fi
+    if [ "$s" = incomplete ]; then echo "         (run provision to finish the setup)"; fi
     ;;
   provision)
     have_tpm || die "no TPM" 12
-    case $(state) in
-      ours) echo "rollback: already set up (floor $(floor))"; exit 0 ;;
-      foreign) die "$COUNTER or $BASE exists but is not ours: refusing to touch them" 11 ;;
-    esac
-    work=$(mktemp -d) || exit 1
-    trap 'rm -rf "$work"' EXIT
-    printf '%b' "$(sed 's/../\\x&/g' <<<"$POLICY")" > "$work/policy" ||
-      die "could not write the deletion policy"
+    s=$(state)
+    [ "$s" = ours ] && { echo "rollback: already set up (floor $(floor))"; exit 0; }
+    [ "$(od -An -tx1 "$POLICY_FILE" 2>/dev/null | tr -d ' \n')" = "$POLICY" ] ||
+      die "$POLICY_FILE is missing or not the deletion policy"
+    # Resumes a setup that stopped halfway (neither index can be deleted to start over).
+    # Those states only come from an interrupted setup: a finished one cannot be taken back
+    # to them. Each index present must already have our policy and attributes.
+    c=$(index "$COUNTER" "$COUNTER_ATTRS" "$WRITTEN")
+    b=$(index "$BASE" "$BASE_ATTRS" $((WRITTEN | WRITELOCKED)))
+    if [ "$c" = foreign ] || [ "$b" = foreign ] || { [ "$c" = none ] && [ "$b" != none ]; }; then
+      die "$COUNTER or $BASE exists but is not ours: refusing to touch them" 11
+    fi
     # Owner authorization is empty on these systems (TPM unlock uses its own keys).
-    tpm2_nvdefine "$COUNTER" -C o -s 8 -a "nt=counter|authwrite|authread|policydelete|no_da" \
-      -L "$work/policy" >/dev/null || die "could not create $COUNTER"
-    tpm2_nvincrement "$COUNTER" >/dev/null || die "could not initialize $COUNTER"
+    if [ "$c" = none ]; then
+      tpm2_nvdefine "$COUNTER" -C o -s 8 -a "nt=counter|authwrite|authread|policydelete|no_da" \
+        -L "$POLICY_FILE" >/dev/null || die "could not create $COUNTER"
+    fi
+    if (( ! ($(attributes "$COUNTER") & WRITTEN) )); then
+      tpm2_nvincrement "$COUNTER" >/dev/null || die "could not initialize $COUNTER"
+    fi
+    if [ "$b" = none ]; then
+      tpm2_nvdefine "$BASE" -C o -s 8 -a "authwrite|writedefine|authread|policydelete|no_da" \
+        -L "$POLICY_FILE" >/dev/null || die "could not create $BASE"
+    fi
+    # Written but not locked counts as not written: the value is set again.
     start=$(read8 "$COUNTER") || die "could not read $COUNTER"
-    tpm2_nvdefine "$BASE" -C o -s 8 -a "authwrite|writedefine|authread|policydelete|no_da" \
-      -L "$work/policy" >/dev/null || die "could not create $BASE"
-    printf '%b' "$(printf '%016x' "$start" | sed 's/../\\x&/g')" > "$work/base"
-    tpm2_nvwrite "$BASE" -i "$work/base" >/dev/null || die "could not write $BASE"
+    printf '%b' "$(printf '%016x' "$start" | sed 's/../\\x&/g')" |
+      tpm2_nvwrite "$BASE" -i - >/dev/null || die "could not write $BASE"
     tpm2_nvwritelock "$BASE" >/dev/null || die "could not lock $BASE"
     [ "$(state)" = ours ] && [ "$(floor)" = 0 ] || die "created, but it does not check out" 11
     echo "rollback: set up (floor 0)"
