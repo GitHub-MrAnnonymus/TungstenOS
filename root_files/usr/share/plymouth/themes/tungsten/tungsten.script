@@ -143,7 +143,9 @@ Plymouth.SetHideMessageFunction(hide_message_cb);
 # A screen comes as several messages (plymouth display-message --text=...: at most 255 bytes
 # each), collected here and drawn on "show":
 #   tungsten-warning:begin:<kind>       damaged (red filament), broken (burnt-out filament),
-#                                       secureboot (amber); clears the previous screen
+#                                       secureboot (amber), rollback (red: this version is
+#                                       below the floor), rollback-setup (amber: no floor
+#                                       yet); clears the previous screen
 #   tungsten-warning:text:<part>        the explanation, in parts appended as they come
 #                                       (wrapped to the screen here)
 #   tungsten-warning:details:<line>     one line in the monospace font
@@ -314,12 +316,14 @@ fun warn_layout() {
 
   logo = Math.Int(Math.Min(w, h) * 0.22);
   if (kind == "broken") image = global.warn_burnt_image;
-  else if (kind == "secureboot") image = global.warn_amber_image;
+  else if (kind == "secureboot" || kind == "rollback-setup") image = global.warn_amber_image;
   else image = global.warn_red_image;
   sizes[0] = 40; sizes[1] = 48; sizes[2] = 56; sizes[3] = 64; sizes[4] = 72; sizes[5] = 88; sizes[6] = 104;
   sizes.count = 7;
   if (kind == "broken") title = warn_sized("title-broken", sizes, h * 0.07);
   else if (kind == "secureboot") title = warn_sized("title-secureboot", sizes, h * 0.07);
+  else if (kind == "rollback") title = warn_sized("title-rollback", sizes, h * 0.07);
+  else if (kind == "rollback-setup") title = warn_sized("title-rollback-setup", sizes, h * 0.07);
   else title = warn_sized("title-damaged", sizes, h * 0.07);
 
   # The explanation, wrapped to max_w.

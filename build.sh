@@ -180,6 +180,35 @@ elif [ -n "${PROVENANCE_REPO:-}" ]; then   # dev builds (install/dev): the check
 else
   printf 'MODE=off\nREPO=\n' > "$WORKDIR"/usr/lib/tungsten/provenance.conf
 fi
+# Rollback protection (/usr/lib/tungsten/rollback): its base index may only be written in
+# the initrd, under PolicyAuthorize with the PCR signing key and the reference "initrd"
+# (the signature ukify --sign-initrd-pcrs adds). From the public key: the key as the
+# TPM2B_PUBLIC the initrd loads (RSA, SHA-256 name, decrypt|sign|userwithauth, no scheme,
+# default exponent), and that policy's digest from the same bytes, so the two always
+# agree. A base keeps the key it was set up with: after a new PCR key, append the old
+# policies to keys/rollback-base-policies.old (one hex digest per line).
+[ "$(openssl rsa -pubin -in "$PCR_PUB" -noout -text 2>/dev/null | sed -n 's/^Exponent: \([0-9]*\).*/\1/p')" = 65537 ] ||
+  { echo "the PCR signing key is not RSA with exponent 65537" >&2; exit 1; }
+python3 - "$(openssl rsa -pubin -in "$PCR_PUB" -noout -modulus | sed -n 's/^Modulus=//p')" \
+  "$WORKDIR"/usr/lib/tungsten/rollback-pcr-key.tpm "$WORKDIR"/usr/lib/tungsten/rollback-base.policy <<'PYEOF'
+import hashlib, struct, sys
+n = bytes.fromhex(sys.argv[1])
+assert len(n) in (256, 384, 512), len(n)
+sha = lambda b: hashlib.sha256(b).digest()
+# TPMT_PUBLIC: type RSA, nameAlg SHA-256, objectAttributes, empty authPolicy, TPMS_RSA_PARMS
+# (symmetric NULL, scheme NULL, keyBits, exponent 0 = 65537), unique (the modulus).
+public = (struct.pack('>HHI', 0x0001, 0x000B, (1 << 6) | (1 << 17) | (1 << 18)) + struct.pack('>H', 0)
+          + struct.pack('>HHHI', 0x0010, 0x0010, len(n) * 8, 0) + struct.pack('>H', len(n)) + n)
+open(sys.argv[2], 'wb').write(struct.pack('>H', len(public)) + public)
+name = struct.pack('>H', 0x000B) + sha(public)
+# TPM2_PolicyAuthorize from an empty digest: H(H(0 || CC_PolicyAuthorize || keyName) || policyRef),
+# policyRef being SHA-256("initrd") as systemd makes it.
+digest = sha(sha(bytes(32) + struct.pack('>I', 0x0000016A) + name) + sha(b'initrd'))
+open(sys.argv[3], 'w').write(digest.hex() + '\n')
+PYEOF
+if [ -f "$SRC"/keys/rollback-base-policies.old ]; then
+  grep -E '^[0-9a-f]{64}$' "$SRC"/keys/rollback-base-policies.old >> "$WORKDIR"/usr/lib/tungsten/rollback-base.policy
+fi
 # LOGO: the icon name of the mark (/usr/share/icons/hicolor/scalable/apps/tungstenos.svg).
 # ID: our own, with ID_LIKE=arch for tools that look for Arch. With ID=arch, programs
 # that know the Arch logo (DankMaterialShell's system logo) show it instead of LOGO.
@@ -492,7 +521,7 @@ for l in warn-red warn-amber warn-burnt; do
 done
 rsvg-convert -o $T/warn-bar-track.png $T/warn-bar-track.svg
 rsvg-convert -o $T/warn-bar-fill.png $T/warn-bar-fill.svg
-for t in damaged broken secureboot; do
+for t in damaged broken secureboot rollback rollback-setup; do
   for h in 40 48 56 64 72 88 104; do
     rsvg-convert -h $h -o $T/warn-title-$t-$h.png $T/warn-title-$t.svg
   done

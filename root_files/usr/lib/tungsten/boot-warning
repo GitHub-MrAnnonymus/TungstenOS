@@ -13,11 +13,17 @@
 #                                  version boots (reinstalled or updated)
 #                         Otherwise, with Secure Boot off: the amber screen, 10 s unless Space
 #                         pauses it, then Enter.
+#                         Then rollback protection (/usr/lib/tungsten/rollback check): a
+#                         version below the TPM's floor gets the red screen and restarts on
+#                         Enter (also without a splash, after 30 s); with no floor in the TPM
+#                         yet, the amber screen offers to set it up (Enter) or to continue
+#                         without (Space).
 #   boot-warning now reboot|poweroff VERSION FALLBACK SECONDS
 #                         from usr-corrupt while the splash still shows (corruption found
 #                         during startup): the red screen counting down to the restart or
 #                         shutdown
-#   boot-warning demo damaged|broken|secureboot   sample screens, to look at the theme
+#   boot-warning demo damaged|broken|secureboot|rollback|rollback-setup
+#                                                 sample screens, to look at the theme
 #   boot-warning hide                             back to the splash
 set -uo pipefail
 
@@ -72,6 +78,12 @@ text_broken() {    # VERSION
   printf 'TungstenOS %s has damaged files it cannot repair, and no other version is installed to start instead. Last time it shut down rather than run on them, and it will again as soon as a damaged file is read. Reinstall TungstenOS from a USB drive.' "$1"
 }
 TEXT_SECUREBOOT='This computer starts without checking that TungstenOS is the signed original, so a changed system could start in its place. Turn Secure Boot on in the firmware settings.'
+text_rollback() {  # VERSION
+  printf 'TungstenOS %s is older than a version this computer has already run, and holes fixed since then could be used against it, so it may not start. Choose a newer version in the boot menu, or reinstall TungstenOS from a USB drive.' "$1"
+}
+TEXT_ROLLBACK_SETUP='The TPM of this computer keeps no record yet of the oldest TungstenOS version allowed to start, so an older version with known holes could be put back on the disk to take your passphrase. If you just installed TungstenOS or cleared the TPM, set it up now. If you did neither, someone may have removed the record: continue without, and check Tungsten Guard.'
+TEXT_ROLLBACK_FOREIGN='The places in the TPM that keep the record of the oldest TungstenOS version allowed to start are taken by something else, so rollback protection cannot be set up. If you did not put them there, someone may have: check Tungsten Guard.'
+ROLLBACK=/usr/lib/tungsten/rollback
 
 record_get() {     # KEY: from the record (after its 4 attribute bytes)
   tail -c +5 "$RECORD" 2>/dev/null | sed -n "s/^$1=//p" | head -1
@@ -122,9 +134,57 @@ countdown_secureboot() {
   hide
 }
 
+# Rollback protection, after the other warnings. A version below the floor never goes on
+# to the passphrase: it restarts, with or without a splash.
+rollback_boot() {
+  local rc floor e
+  [ -e /etc/tungsten-live.conf ] && return    # the live system keeps no floor
+  [ -x "$ROLLBACK" ] || return
+  "$ROLLBACK" check > /dev/null 2>&1; rc=$?
+  case $rc in
+    10)
+      floor=$("$ROLLBACK" status 2>/dev/null | sed -n 's/^floor: *//p')
+      e=$(sed -n 's/^TUNGSTEN_EPOCH=//p' /etc/tungsten-epoch.conf 2>/dev/null)
+      echo "rollback protection: this version (epoch $e) is below the floor ($floor); restarting" > /dev/kmsg
+      if plymouth --ping 2>/dev/null; then
+        show rollback "$(text_rollback "$(booting_version)")" "epoch $e / floor $floor" "" enter "to restart"
+        wait_key $'\n' > /dev/null
+      else
+        printf '\n%s\n\nRestarting in 30 s.\n' "$(text_rollback "$(booting_version)")" > /dev/console
+        sleep 30
+      fi
+      systemctl --no-block reboot
+      sleep infinity ;;
+    11)
+      plymouth --ping 2>/dev/null || return
+      if "$ROLLBACK" status 2>/dev/null | grep -q '^indexes:.*: foreign'; then
+        show rollback-setup "$TEXT_ROLLBACK_FOREIGN" "" "" enter "to continue"
+        wait_key $'\n' > /dev/null
+        hide
+        return
+      fi
+      show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" enter "to set it up, or Space to continue without"
+      if [ "$(wait_key $' \n')" = " " ]; then hide; return; fi
+      update "Setting up..." "" ""
+      local out
+      if out=$("$ROLLBACK" provision 2>&1); then
+        echo "rollback protection: $out" > /dev/kmsg
+        hide
+      else
+        echo "rollback protection: setup failed: $out" > /dev/kmsg
+        show rollback-setup "Setting up rollback protection failed: $(tail -1 <<<"$out" | tr -cd '[:print:]')" "" "" enter "to continue without"
+        wait_key $'\n' > /dev/null
+        hide
+      fi ;;
+  esac
+}
+
 case "${1:-}" in
   boot)
-    plymouth --ping 2>/dev/null || exit 0     # no splash (text boot): nothing to draw on
+    if ! plymouth --ping 2>/dev/null; then    # no splash (text boot): nothing to draw on
+      rollback_boot
+      exit 0
+    fi
     kind=$(record_get kind)
     version=$(record_get version)
     fallback=$(record_get fallback)
@@ -153,7 +213,8 @@ case "${1:-}" in
         if secureboot_off && [ ! -e /etc/tungsten-live.conf ]; then
           countdown_secureboot
         fi ;;
-    esac ;;
+    esac
+    rollback_boot ;;
   now)
     action=${2:-} version=${3:-} fallback=${4:-} seconds=${5:-30}
     [[ $seconds =~ ^[0-9]+$ ]] && (( seconds > 0 )) || seconds=30
@@ -180,7 +241,11 @@ case "${1:-}" in
           "damaged 202612060125 / no other version starts" "" enter "to continue anyway, or hold the power button to turn off" ;;
       secureboot)
         show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s" space "to pause" 72 ;;
-      *) echo "usage: boot-warning demo damaged|broken|secureboot" >&2; exit 2 ;;
+      rollback)
+        show rollback "$(text_rollback 202612060125)" "epoch 3 / floor 5" "" enter "to restart" ;;
+      rollback-setup)
+        show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" enter "to set it up, or Space to continue without" ;;
+      *) echo "usage: boot-warning demo damaged|broken|secureboot|rollback|rollback-setup" >&2; exit 2 ;;
     esac ;;
   hide) hide ;;
   *) echo "usage: boot-warning boot | now reboot|poweroff VERSION FALLBACK SECONDS | demo KIND | hide" >&2; exit 2 ;;

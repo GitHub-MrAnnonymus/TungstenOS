@@ -1,11 +1,15 @@
 # Boot warnings on the splash, before the disk unlocks (initrd only; /usr/lib/tungsten/
-# boot-warning): /usr found damaged on an earlier boot (waits for Enter), or Secure Boot off
-# (10 seconds, Space pauses). Added to the initramfs by the tungsten hook.
+# boot-warning): /usr found damaged on an earlier boot (waits for Enter), Secure Boot off
+# (10 seconds, Space pauses), and rollback protection (a version below the TPM's floor
+# restarts; without a floor, the offer to set it up). Added to the initramfs by the
+# tungsten hook.
 [Unit]
-Description=Boot warnings (damaged system files, Secure Boot off)
+Description=Boot warnings (damaged system files, Secure Boot off, rollback protection)
 DefaultDependencies=no
 ConditionPathExists=/etc/initrd-release
-After=plymouth-start.service systemd-udev-trigger.service
+# Rollback protection reads the TPM (tpm2.target: its device, if the firmware announced
+# one), and setting it up needs PCR 11 at enter-initrd (the initrd signature's value).
+After=plymouth-start.service systemd-udev-trigger.service tpm2.target systemd-pcrphase-initrd.service
 Wants=cryptsetup-pre.target
 # Before the root partition's unlock itself too, not only the target it waits for: the
 # passphrase prompt must not come up while a warning waits for Enter.

@@ -167,6 +167,10 @@ def text_svg(text, color, size=84, weight=600):
 write(T + "warn-title-damaged.svg", text_svg("System files were damaged", RED))
 write(T + "warn-title-broken.svg", text_svg("System files are damaged", RED))
 write(T + "warn-title-secureboot.svg", text_svg("Secure Boot is off", AMBER))
+# Rollback protection (/usr/lib/tungsten/rollback): red, this version is below the floor;
+# amber, the TPM has no floor yet.
+write(T + "warn-title-rollback.svg", text_svg("This version may not start", RED))
+write(T + "warn-title-rollback-setup.svg", text_svg("Rollback protection is off", AMBER))
 for key in ("Enter", "Space"):
     write(T + f"warn-key-{key.lower()}.svg",
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48" width="120" height="48">\n'
