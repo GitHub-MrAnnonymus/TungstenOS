@@ -11,36 +11,41 @@
 # The floor is a TPM counter (it only goes up, one step per increment) minus its value
 # when it was set up. A counter starts at the highest value any counter on that TPM ever
 # had, not at 0, so that starting value is kept in a second index, written once and then
-# locked for good (writedefine). Neither index can be deleted from the running system:
-# policydelete makes deletion need the platform hierarchy (TPM2_NV_UndefineSpaceSpecial),
-# which the firmware locks before any OS starts. Only a TPM clear in the firmware setup
-# removes them, which also ends TPM unlock. Every check compares both indexes' attributes
-# and deletion policy with these values, so indexes made to look like them fail.
+# locked for good (writedefine). Every check compares both indexes' attributes with these
+# values.
 #
-#   rollback status       this version's epoch, the floor, the indexes
+# Deleting an index (and creating a look-alike with floor 0) needs owner authorization.
+# The TPM only lets the platform hierarchy, which the firmware locks before any OS, create
+# indexes that even the owner cannot delete, so instead the owner hierarchy gets a random
+# password that only the user keeps (lock). Nothing automatic needs it: disk unlock uses the
+# persistent SRK, pcrlock writes its policy with its own PIN, and systemd 262 reuses its
+# NvPCRs as long as the UKI's PCR signing key stays the same. It is needed to recreate any
+# of those (a new PCR signing key, a new NvPCR, a fresh TPM enrollment): unlock, reboot,
+# lock again. The owner password is not covered by the TPM's dictionary attack lockout, so
+# it is fully random (160 bits). A TPM clear in the firmware setup still removes everything,
+# which also ends TPM unlock.
+#
+#   rollback status       this version's epoch, the floor, the indexes, the owner lock
 #   rollback provision    creates both indexes (floor 0) if there are none; idempotent
 #   rollback raise        raises the floor to this version's epoch (never lowers it)
 #   rollback check        exit 0: may start; 10: epoch below the floor; 11: indexes
 #                         missing or not ours (TPM cleared?); 12: no TPM; 13: no epoch
+#   rollback lock         sets a random owner password and prints it, once
+#   rollback unlock       clears the owner password (asks for it), for maintenance
 set -uo pipefail
 export TPM2TOOLS_TCTI=${TPM2TOOLS_TCTI:-device:/dev/tpmrm0}
 
 COUNTER=0x01354e57
 BASE=0x01354e58
 # TPMA_NV without the bits the TPM sets itself (written, writelocked):
-# counter: nt=counter | authwrite | authread | policydelete | no_da
-COUNTER_ATTRS=0x02040414
-# base: nt=ordinary | authwrite | writedefine | authread | policydelete | no_da
-BASE_ATTRS=0x02042404
+# counter: nt=counter | authwrite | authread | no_da
+COUNTER_ATTRS=0x02040014
+# base: nt=ordinary | authwrite | writedefine | authread | no_da
+BASE_ATTRS=0x02042004
 WRITTEN=0x20000000
 WRITELOCKED=0x00000800
-# PolicyCommandCode(TPM2_CC_NV_UndefineSpaceSpecial), SHA-256: only that command, which
-# also needs platform authorization, may delete either index. The build writes it in binary
-# to POLICY_FILE for tpm2_nvdefine: tpm2-tools run in their own SELinux domain (tpm2_t),
-# which cannot read temporary files, so nothing is passed through /tmp (the base value
-# goes through stdin).
-POLICY=1d2dc485e177ddd0a40a344913ceeb420caa093c42587d2e1b132b157ccb5db0
-POLICY_FILE=${TUNGSTEN_ROLLBACK_POLICY:-/usr/lib/tungsten/rollback.policy}
+# tpm2-tools run in their own SELinux domain (tpm2_t), which cannot read temporary files:
+# values go to them through stdin.
 
 OS_RELEASE=${TUNGSTEN_OS_RELEASE:-}
 if [ -z "$OS_RELEASE" ]; then
@@ -57,18 +62,19 @@ epoch() {
 }
 
 have_tpm() { [ -c /dev/tpmrm0 ]; }
+owner_locked() { tpm2_getcap properties-variable 2>/dev/null | grep -q 'ownerAuthSet: *1'; }
 
-# attributes INDEX: the attribute value, empty if there is no such index or it is not
-# protected by our deletion policy.
+# attributes INDEX: the attribute value, empty if there is no such index or it has an
+# authorization policy (ours have none).
 attributes() {
   local pub attrs policy
   pub=$(tpm2_nvreadpublic "$1" 2>/dev/null) || return 0
   attrs=$(awk '/attributes:/ {a=1} a && /value:/ {print $2; exit}' <<<"$pub")
   policy=$(awk -F': *' '/authorization policy:/ {print tolower($2); exit}' <<<"$pub")
-  [[ $attrs =~ ^0x[0-9a-fA-F]+$ ]] && [ "$policy" = "$POLICY" ] && echo "$attrs"
+  [[ $attrs =~ ^0x[0-9a-fA-F]+$ ]] && [ -z "$policy" ] && echo "$attrs"
 }
 
-# index INDEX ATTRS BITS: "none" (no such index), "ok" (our policy, and ATTRS plus at most
+# index INDEX ATTRS BITS: "none" (no such index), "ok" (no policy, and ATTRS plus at most
 # the TPM-set BITS) or "foreign".
 index() {
   local a
@@ -124,32 +130,33 @@ case "${1:-}" in
     echo "indexes: $COUNTER, $BASE: $s"
     if [ "$s" = ours ]; then f=$(floor) || f="unreadable"; echo "floor:   $f"; fi
     if [ "$s" = incomplete ]; then echo "         (run provision to finish the setup)"; fi
+    if owner_locked; then echo "owner:   locked (password set)"
+    else echo "owner:   not locked: root can delete the indexes and reset the floor (rollback lock)"; fi
     ;;
   provision)
     have_tpm || die "no TPM" 12
     s=$(state)
     [ "$s" = ours ] && { echo "rollback: already set up (floor $(floor))"; exit 0; }
-    [ "$(od -An -tx1 "$POLICY_FILE" 2>/dev/null | tr -d ' \n')" = "$POLICY" ] ||
-      die "$POLICY_FILE is missing or not the deletion policy"
+    owner_locked && die "the owner hierarchy has a password: run rollback unlock first"
     # Resumes a setup that stopped halfway (neither index can be deleted to start over).
     # Those states only come from an interrupted setup: a finished one cannot be taken back
-    # to them. Each index present must already have our policy and attributes.
+    # to them. Each index present must already have our attributes and no policy.
     c=$(index "$COUNTER" "$COUNTER_ATTRS" "$WRITTEN")
     b=$(index "$BASE" "$BASE_ATTRS" $((WRITTEN | WRITELOCKED)))
     if [ "$c" = foreign ] || [ "$b" = foreign ] || { [ "$c" = none ] && [ "$b" != none ]; }; then
       die "$COUNTER or $BASE exists but is not ours: refusing to touch them" 11
     fi
-    # Owner authorization is empty on these systems (TPM unlock uses its own keys).
+    # Owner authorization is empty until lock.
     if [ "$c" = none ]; then
-      tpm2_nvdefine "$COUNTER" -C o -s 8 -a "nt=counter|authwrite|authread|policydelete|no_da" \
-        -L "$POLICY_FILE" >/dev/null || die "could not create $COUNTER"
+      tpm2_nvdefine "$COUNTER" -C o -s 8 -a "nt=counter|authwrite|authread|no_da" >/dev/null ||
+        die "could not create $COUNTER"
     fi
     if (( ! ($(attributes "$COUNTER") & WRITTEN) )); then
       tpm2_nvincrement "$COUNTER" >/dev/null || die "could not initialize $COUNTER"
     fi
     if [ "$b" = none ]; then
-      tpm2_nvdefine "$BASE" -C o -s 8 -a "authwrite|writedefine|authread|policydelete|no_da" \
-        -L "$POLICY_FILE" >/dev/null || die "could not create $BASE"
+      tpm2_nvdefine "$BASE" -C o -s 8 -a "authwrite|writedefine|authread|no_da" >/dev/null ||
+        die "could not create $BASE"
     fi
     # Written but not locked counts as not written: the value is set again.
     start=$(read8 "$COUNTER") || die "could not read $COUNTER"
@@ -179,5 +186,30 @@ case "${1:-}" in
     f=$(floor) || die "could not read the floor" 11
     (( e >= f )) || die "epoch $e is below the floor $f" 10
     ;;
-  *) echo "usage: rollback status|provision|raise|check" >&2; exit 2 ;;
+  lock)
+    have_tpm || die "no TPM" 12
+    owner_locked && die "the owner hierarchy already has a password"
+    [ "$(state)" = ours ] || die "set up the indexes first (rollback provision)" 11
+    # 20 random bytes as 32 base32 characters: 160 bits, and 32 bytes, the most a SHA-256
+    # TPM takes as a hierarchy password.
+    pw=$(head -c 20 /dev/urandom | base32)
+    [[ $pw =~ ^[A-Z2-7]{32}$ ]] || die "could not make a password"
+    printf '%s' "$pw" | tpm2_changeauth -c owner file:- >/dev/null || die "could not set the owner password"
+    echo "TPM owner password (keep it with the recovery key; shown only now):"
+    echo
+    echo "    $(sed 's/..../&-/g; s/-$//' <<<"$pw")"
+    echo
+    echo "Needed only to recreate TPM objects (new PCR signing key, new NvPCR, new enrollment):"
+    echo "rollback unlock, reboot, rollback lock."
+    ;;
+  unlock)
+    have_tpm || die "no TPM" 12
+    owner_locked || { echo "rollback: the owner hierarchy has no password"; exit 0; }
+    if [ -t 0 ]; then read -rsp "TPM owner password: " pw; echo; else read -r pw; fi
+    pw=$(tr -d ' -' <<<"${pw^^}")
+    printf '%s' "$pw" | tpm2_changeauth -c owner -p file:- >/dev/null ||
+      die "could not clear the owner password (wrong password?)"
+    echo "rollback: owner password cleared; run rollback lock again once done (a new password)"
+    ;;
+  *) echo "usage: rollback status|provision|raise|check|lock|unlock" >&2; exit 2 ;;
 esac
