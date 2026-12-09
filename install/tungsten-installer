@@ -193,7 +193,7 @@ gum style --margin "0 2" --foreground "$OK" --bold "TungstenOS $VER is installed
 echo
 say "Next steps:" \
     "  1. $( [ -n "$SB_TRUST" ] && echo 'Enable Secure Boot in the firmware setup if it is not on.' || echo 'Secure Boot keys were not enrolled: put the firmware in Setup Mode and start this ISO again to enroll them.')" \
-    "  2. Remove the installation medium, boot and enter the recovery passphrase." \
+    "  2. Remove the installation medium and boot. 'Rollback protection is off' comes up first: press Enter to set it up, then enter the recovery passphrase." \
     "  3. The first boot creates your administrator and everyday accounts." \
     "  4. Then bind the disk to the TPM: run0 tungsten-tpm-enroll"
 echo

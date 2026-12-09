@@ -330,7 +330,15 @@ PluginComponent {
     // Journal not sealed (tungsten-log-seal): a warning until set up or dismissed.
     readonly property string logKey: "logseal:off"
     readonly property bool logWarn: hw !== null && hw?.log_sealed === false && !isDismissed(logKey)
+    // Rollback protection (guard-check: hardware.rollback): off until set up on the boot
+    // screen; "foreign" when its TPM indexes are taken by something else.
+    readonly property var rollback: hw?.rollback ?? null
+    readonly property bool rollbackOn: rollback?.state === "ours"
+    readonly property bool rollbackShown: rollback !== null && rollback.state !== "no-tpm" && rollback.epoch !== null
+    readonly property string rollbackKey: "rollback:" + (rollback?.state ?? "")
+    readonly property bool rollbackWarn: rollbackShown && !rollbackOn && !isDismissed(rollbackKey)
     readonly property bool hwProblem: sbWarn || diskWarn || verifyWarn || sbdbWarn || logWarn || persistWarn
+                                      || rollbackWarn
     // TungstenOS versions boot counting marks bad (failed starts, or damaged /usr): no
     // fallback until an update replaces them (guard-check: os.set_aside).
     readonly property var osSetAside: status?.os?.set_aside ?? []
@@ -1389,6 +1397,24 @@ PluginComponent {
                         title: present ? "TPM " + root.hw.tpm + ".0" : "No TPM"
                         detail: present ? (root.hw.tpm_lockout ? "PIN guessing is rate-limited; the lockout cannot be reset"
                                                                : "PIN lockout not set up (tungsten-tpm-enroll)") : ""
+                    }
+
+                    Tile {
+                        visible: root.rollbackShown
+                        readonly property string rbState: root.rollback?.state ?? ""
+                        warnKey: root.rollbackOn ? "" : root.rollbackKey
+                        warning: !root.rollbackOn
+                        icon: root.rollbackOn ? "lock_clock" : "history_toggle_off"
+                        tint: root.rollbackOn ? Theme.primary : Theme.warning
+                        title: root.rollbackOn ? "Rollback protection on"
+                             : rbState === "foreign" ? "Rollback protection unavailable" : "Rollback protection off"
+                        detail: root.rollbackOn
+                                ? (root.rollback.floor !== null
+                                   ? "Versions before epoch " + root.rollback.floor + " cannot start · this version: epoch " + root.rollback.epoch
+                                   : "The floor could not be read")
+                                : rbState === "foreign"
+                                  ? "Its places in the TPM are taken by something TungstenOS did not create"
+                                  : "Restart and press Enter on the boot screen that offers to set it up"
                     }
 
                     Tile {

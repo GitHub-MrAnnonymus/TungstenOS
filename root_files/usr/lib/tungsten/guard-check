@@ -112,12 +112,15 @@ log_sealed=false; [ -e "/var/log/journal/$(cat /etc/machine-id)/fss" ] && log_se
 sbdb=$(jq -c '{applied: (.applied // {} | length), pending: (.pending // []), refused: (.refused // [])}' \
   /var/lib/tungsten/secureboot-updates.json 2>/dev/null) || sbdb=null
 [ -n "$sbdb" ] || sbdb=null
-hardware=$(jq -n --argjson sbdb "$sbdb" --arg sb "$sb" --argjson tpm "$tpm" --argjson lockout "$lockout" --arg disk "$disk" \
+# Rollback protection: {epoch, state (ours, missing, incomplete, foreign, no-tpm), floor}.
+rollback=$(/usr/lib/tungsten/rollback status --json 2>/dev/null) || rollback=null
+jq -e 'type == "object"' >/dev/null 2>&1 <<<"$rollback" || rollback=null
+hardware=$(jq -n --argjson rollback "$rollback" --argjson sbdb "$sbdb" --arg sb "$sb" --argjson tpm "$tpm" --argjson lockout "$lockout" --arg disk "$disk" \
   --argjson verity "$verity" --argjson ipe "$ipe" --arg selinux "$selinux" \
   --argjson hsi "$hsi" --argjson hsi_failed "$hsi_failed" --argjson log_sealed "$log_sealed" \
   '{secure_boot: $sb, tpm: $tpm, tpm_lockout: $lockout, disk: $disk, verity: $verity, ipe: $ipe,
     selinux: $selinux, hsi: $hsi, hsi_failed: $hsi_failed, secureboot_updates: $sbdb,
-    log_sealed: $log_sealed}')
+    log_sealed: $log_sealed, rollback: $rollback}')
 
 # Startup entries of logged-in users changed since they were accepted (persist-watch).
 /usr/lib/tungsten/persist-watch check || :

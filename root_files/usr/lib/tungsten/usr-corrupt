@@ -3,9 +3,9 @@
 # kernel returns an I/O error for it (never the altered data) and sends a uevent, on which
 # udev starts tungsten-usr-corrupt.service (90-tungsten-usr-corrupt.rules), once per boot.
 #
-# With another version installed (the A/B slot): this version's UKI is marked bad (boot
-# counting's "+0", which systemd-boot sorts after every good entry, until an update replaces
-# it), Tungsten Guard counts down, and the system restarts into the other version after
+# With another version installed (the A/B slot) that rollback protection lets start: this
+# version's UKI is marked bad (boot counting's "+0", which systemd-boot sorts after every
+# good entry, until an update replaces it), Tungsten Guard counts down, and the system restarts into the other version after
 # DELAY seconds. Without one (or if the UKI cannot be marked), it powers off instead: fail
 # closed. A program that cannot read a file may carry on without it (a unit's sandboxing
 # drop-in, a polkit rule), so the system does not keep running on damaged system files, as
@@ -36,6 +36,19 @@ if [ -n "$LINUX" ]; then
       fallback_ver=$v   # the newest other version that is not marked bad
     fi
   done
+fi
+
+# Rollback protection refuses a version below the TPM's floor (raised once this version
+# was confirmed), and restarting into it would only show that and restart again: then it
+# does not count as a fallback. Its epoch is the one recorded when it last ran here
+# (boot-confirm); a version not recorded, or without an epoch, is not refused.
+if [ -n "$fallback_ver" ]; then
+  fb_epoch=$(awk -v v="$fallback_ver" '$1 == v { print $2 }' /var/lib/tungsten/rollback-epochs 2>/dev/null | tail -n 1)
+  floor=$(/usr/lib/tungsten/rollback status --json 2>/dev/null | jq -r '.floor // empty' 2>/dev/null)
+  if [[ $fb_epoch =~ ^[0-9]+$ && $floor =~ ^[0-9]+$ ]] && (( fb_epoch < floor )); then
+    echo "TungstenOS $fallback_ver (epoch $fb_epoch) is below the rollback protection floor ($floor): no fallback"
+    fallback_ver=
+  fi
 fi
 
 action=poweroff

@@ -5,20 +5,45 @@
 # recovery key (it stays in the boot menu). Until then both slots unlock, so the automatic
 # rollback works.
 #
+# A confirmed version also raises the rollback protection floor (/usr/lib/tungsten/rollback)
+# to its own epoch: from then on an older version with a lower epoch, the previous A/B slot
+# included, is refused before the passphrase prompt. Until then the previous slot starts,
+# for the automatic rollback after failed boots.
+#
 # State, in /var/lib/tungsten:
 #   boot-confirm         "<version> <boots with a good session> <boot id of the last one>"
 #   pcrlock-confirmed    the confirmed version (read by pcrlock-predict)
+#   rollback-epochs      "<version> <epoch or ->" of the last versions booted here, for
+#                        usr-corrupt (whether the other slot is below the floor)
 set -euo pipefail
 STATE=/var/lib/tungsten/boot-confirm
 CONFIRMED=/var/lib/tungsten/pcrlock-confirmed
 NEEDED=2      # boots
 SESSION=60    # seconds a desktop session must have run
+EPOCHS=/var/lib/tungsten/rollback-epochs
 
 # shellcheck disable=SC1091
 version=$(. /usr/lib/os-release; echo "${IMAGE_VERSION:-}")
 [[ $version =~ ^[0-9]+$ ]] || { echo "no image version in os-release" >&2; exit 0; }
 boot=$(cat /proc/sys/kernel/random/boot_id)
-[ "$(cat "$CONFIRMED" 2>/dev/null)" = "$version" ] && exit 0
+
+# This version's epoch, kept with the last four versions booted here.
+# shellcheck disable=SC1091
+epoch=$(. /usr/lib/os-release; echo "${TUNGSTEN_EPOCH:-}")
+[[ $epoch =~ ^[1-9][0-9]*$ ]] || epoch=-
+if ! grep -qx "$version $epoch" "$EPOCHS" 2>/dev/null; then
+  mkdir -p "$(dirname "$EPOCHS")"
+  { grep -v "^$version " "$EPOCHS" 2>/dev/null | tail -n 3 || :; echo "$version $epoch"; } > "$EPOCHS.new" &&
+    mv -f "$EPOCHS.new" "$EPOCHS"
+fi
+
+# On every boot of a confirmed version, so a floor set up later (boot screen) is raised too.
+raise_floor() {
+  [ "$epoch" != - ] || return 0
+  /usr/lib/tungsten/rollback raise || :
+}
+
+if [ "$(cat "$CONFIRMED" 2>/dev/null)" = "$version" ]; then raise_floor; exit 0; fi
 
 read -r s_version s_count s_boot 2>/dev/null < "$STATE" || true
 [ "${s_boot:-}" = "$boot" ] && exit 0   # this boot already counted
@@ -48,4 +73,5 @@ echo "TungstenOS $version: desktop session ran on $count of $NEEDED boots"
 
 echo "$version" > "$CONFIRMED.new" && mv -f "$CONFIRMED.new" "$CONFIRMED"
 echo "TungstenOS $version confirmed: older versions leave the TPM policy"
+raise_floor
 exec /usr/local/lib/tungsten/pcrlock-predict --make-policy

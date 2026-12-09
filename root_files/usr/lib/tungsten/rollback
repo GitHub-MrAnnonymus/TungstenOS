@@ -22,13 +22,17 @@
 # hierarchy, which the firmware locks; an owner password breaks TPM unlock, as systemd
 # reads pcrlock's policy with empty owner authorization.)
 #
-#   rollback status       this version's epoch, the floor, the indexes
+#   rollback status [--json]
+#                         this version's epoch, the floor, the indexes (--json: for Guard)
 #   rollback check        exit 0: may start; 10: epoch below the floor; 11: indexes
 #                         missing, unfinished or not ours (TPM cleared?); 12: no TPM;
 #                         13: no epoch
 #   rollback provision    initrd only: creates the indexes (floor 0), or finishes a setup
 #                         that stopped halfway; boot-warning runs it once the user agrees
-#   rollback raise        raises the floor to this version's epoch (never lowers it)
+#   rollback raise [EPOCH]
+#                         raises the floor to EPOCH, by default this version's epoch, and
+#                         never above it or lower than it is; boot-confirm raises it once
+#                         this version is confirmed
 set -uo pipefail
 export TPM2TOOLS_TCTI=${TPM2TOOLS_TCTI:-device:/dev/tpmrm0}
 
@@ -163,6 +167,17 @@ end_session() { tpm2_flushcontext "$work/session" >/dev/null 2>&1; rm -f "$work/
 
 case "${1:-}" in
   status)
+    if [ "${2:-}" = --json ]; then
+      e=$(epoch) || e=null
+      if ! have_tpm; then s=no-tpm; f=null
+      else
+        s=$(state); f=null
+        if [ "$s" = ours ]; then f=$(floor) || f=null; fi
+      fi
+      jq -cn --argjson epoch "$e" --arg state "$s" --argjson floor "$f" \
+        '{epoch: $epoch, state: $state, floor: $floor}'
+      exit 0
+    fi
     e=$(epoch) || e="none"
     echo "epoch:   $e (this version)"
     if ! have_tpm; then echo "indexes: no TPM"; exit 0; fi
@@ -219,16 +234,20 @@ case "${1:-}" in
     ;;
   raise)
     e=$(epoch) || die "no TUNGSTEN_EPOCH in $OS_RELEASE" 13
+    t=${2:-$e}
+    [[ $t =~ ^[1-9][0-9]{0,8}$ ]] || die "not an epoch: $t" 2
+    # Never above this version: it would refuse itself on the next boot.
+    (( t <= e )) || die "epoch $t is above this version's ($e)" 2
     have_tpm || die "no TPM" 12
     [ "$(state)" = ours ] || die "indexes missing, unfinished or not ours" 11
     f=$(floor) || die "could not read the floor" 11
     from=$f
-    while (( f < e )); do
+    while (( f < t )); do
       tpm2_nvincrement "$COUNTER" >/dev/null || die "could not raise the floor (at $f)"
       f=$(floor) || die "could not read the floor" 11
     done
-    if (( from == f )); then echo "rollback: floor $f already covers epoch $e"
+    if (( from == f )); then echo "rollback: floor $f already covers epoch $t"
     else echo "rollback: floor $from -> $f"; fi
     ;;
-  *) echo "usage: rollback status|check|provision|raise" >&2; exit 2 ;;
+  *) echo "usage: rollback status [--json]|check|provision|raise [EPOCH]" >&2; exit 2 ;;
 esac
