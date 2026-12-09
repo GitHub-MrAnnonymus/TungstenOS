@@ -35,35 +35,45 @@ SECUREBOOT=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e09803
 SELECTED=/sys/firmware/efi/efivars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
 # Plain ASCII only in what is sent: Plymouth's text renderer decodes UTF-8 by the locale,
-# and the initramfs runs in the C locale (a · came out as a box).
+# and the initramfs runs in the C locale (a · came out as a box; the theme draws the dots).
 send() { plymouth display-message --text="tungsten-warning:$1"; }
 
-# show KIND TEXT DETAILS BEFORE KEY AFTER [PROGRESS]
-show() {
-  local kind=$1 text=$2 details=$3 before=$4 key=$5 after=$6 progress=${7:-} part= word
-  send "begin:$kind"
-  # The explanation in parts split at spaces, each well under the limit (bytes, not
-  # characters: LC_ALL=C for the length).
+# send_parts NAME TEXT: TEXT in parts split at spaces, each well under the limit (bytes,
+# not characters: LC_ALL=C for the length).
+send_parts() {
+  local name=$1 part= word
   set -f
-  for word in $text; do
+  for word in $2; do
     if (( $(printf '%s' "$part$word" | LC_ALL=C wc -c) > 180 )); then
-      send "text:$part"
+      send "$name:$part"
       part=
     fi
     part+="$word "
   done
   set +f
-  [ -n "$part" ] && send "text:$part"
+  [ -n "$part" ] && send "$name:$part"
+}
+
+# show KIND TEXT ACTION DETAILS PROMPT [PROGRESS]
+#   ACTION   what to do, a brighter line below the explanation (or empty)
+#   DETAILS  fields joined by "|" (the theme puts dots between them)
+#   PROMPT   the bottom line, items joined by "|": @enter, @enter-default (filled: the
+#            default), @space key caps; * a dot between choices; ~text dimmed; text
+show() {
+  local kind=$1 text=$2 action=$3 details=$4 prompt=$5 progress=${6:-}
+  send "begin:$kind"
+  send_parts text "$text"
+  [ -n "$action" ] && send_parts action "$action"
   send "details:$details"
-  send "prompt:$before|$key|$after"
+  send "prompt:$prompt"
   [ -n "$progress" ] && send "progress:$progress"
   send show
 }
 
-# update BEFORE KEY AFTER [PROGRESS]: the prompt line and bar of the screen shown.
+# update PROMPT [PROGRESS]: the bottom line and bar of the screen shown.
 update() {
-  send "prompt:$1|$2|$3"
-  [ -n "${4:-}" ] && send "progress:$4"
+  send "prompt:$1"
+  [ -n "${2:-}" ] && send "progress:$2"
 }
 
 hide() { plymouth hide-message --text="tungsten-warning:show"; }
@@ -75,14 +85,16 @@ text_damaged() {   # VERSION FALLBACK
   printf 'TungstenOS %s found damaged files it could not repair, so it was set aside. Your computer started the previous version, %s, instead. The next update replaces the damaged copy.' "$1" "$2"
 }
 text_broken() {    # VERSION
-  printf 'TungstenOS %s has damaged files it cannot repair, and no other version is installed to start instead. Last time it shut down rather than run on them, and it will again as soon as a damaged file is read. Reinstall TungstenOS from a USB drive.' "$1"
+  printf 'TungstenOS %s has damaged files it cannot repair, and no other version is installed to start instead. Last time it shut down rather than run on them, and it will again as soon as a damaged file is read.' "$1"
 }
+ACTION_REINSTALL='Reinstall TungstenOS from a USB drive.'
 TEXT_SECUREBOOT='This computer starts without checking that TungstenOS is the signed original, so a changed system could start in its place. Turn Secure Boot on in the firmware settings.'
 text_rollback() {  # VERSION
-  printf 'TungstenOS %s is older than a version this computer has already run, and holes fixed since then could be used against it, so it may not start. Choose a newer version in the boot menu, or reinstall TungstenOS from a USB drive.' "$1"
+  printf 'TungstenOS %s is older than a version this computer has already run, and holes fixed since then could be used against it, so it may not start.' "$1"
 }
-TEXT_ROLLBACK_SETUP='The TPM of this computer keeps no record yet of the oldest TungstenOS version allowed to start, so an older version with known holes could be put back on the disk to take your passphrase. If you just installed TungstenOS or cleared the TPM, set it up now. If you did neither, someone may have removed the record: continue without, and check Tungsten Guard.'
-TEXT_ROLLBACK_FOREIGN='The places in the TPM that keep the record of the oldest TungstenOS version allowed to start are taken by something else, so rollback protection cannot be set up. If you did not put them there, someone may have: check Tungsten Guard.'
+ACTION_ROLLBACK='Choose a newer version in the boot menu, or reinstall TungstenOS from a USB drive.'
+TEXT_ROLLBACK_SETUP='This computer'"'"'s TPM keeps no record yet of the oldest TungstenOS version allowed to start, so an older version with known security holes could be put back on the disk and started instead of this one. That is expected right after installing TungstenOS or clearing the TPM. Otherwise someone removed the record, which takes access to the firmware settings or full control of TungstenOS.'
+TEXT_ROLLBACK_FOREIGN='The places in the TPM where TungstenOS keeps the record of the oldest version allowed to start are taken by something else, so rollback protection cannot be set up. TungstenOS never leaves them like this: another program or someone with full control of this computer did.'
 ROLLBACK=/usr/lib/tungsten/rollback
 
 record_get() {     # KEY: from the record (after its 4 attribute bytes)
@@ -111,9 +123,9 @@ countdown_secureboot() {
   keyfile=$(mktemp)
   wait_key $' \n' > "$keyfile" &
   pid=$!
-  show secureboot "$TEXT_SECUREBOOT" "" "Continuing in $total s" space "to pause" 100
+  show secureboot "$TEXT_SECUREBOOT" "" "" "Continuing in $total s|*|@space|to pause" 100
   for (( left = total; left > 0; left-- )); do
-    update "Continuing in $left s" space "to pause" $(( left * 100 / total ))
+    update "Continuing in $left s|*|@space|to pause" $(( left * 100 / total ))
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       kill -0 "$pid" 2>/dev/null || break 2
       sleep 0.1
@@ -126,7 +138,7 @@ countdown_secureboot() {
   else
     key=$(<"$keyfile")
     if [ "$key" = " " ]; then
-      update "Paused" enter "to continue"
+      update "Paused|*|@enter|to continue"
       wait_key $'\n' > /dev/null
     fi
   fi
@@ -147,10 +159,10 @@ rollback_boot() {
       e=$(sed -n 's/^TUNGSTEN_EPOCH=//p' /etc/tungsten-epoch.conf 2>/dev/null)
       echo "rollback protection: this version (epoch $e) is below the floor ($floor); restarting" > /dev/kmsg
       if plymouth --ping 2>/dev/null; then
-        show rollback "$(text_rollback "$(booting_version)")" "epoch $e / floor $floor" "" enter "to restart"
+        show rollback "$(text_rollback "$(booting_version)")" "$ACTION_ROLLBACK" "epoch $e|floor $floor" "@enter|to restart"
         wait_key $'\n' > /dev/null
       else
-        printf '\n%s\n\nRestarting in 30 s.\n' "$(text_rollback "$(booting_version)")" > /dev/console
+        printf '\n%s %s\n\nRestarting in 30 s.\n' "$(text_rollback "$(booting_version)")" "$ACTION_ROLLBACK" > /dev/console
         sleep 30
       fi
       systemctl --no-block reboot
@@ -158,21 +170,21 @@ rollback_boot() {
     11)
       plymouth --ping 2>/dev/null || return
       if "$ROLLBACK" status 2>/dev/null | grep -q '^indexes:.*: foreign'; then
-        show rollback-setup "$TEXT_ROLLBACK_FOREIGN" "" "" enter "to continue"
+        show rollback-setup "$TEXT_ROLLBACK_FOREIGN" "" "" "@enter|to continue"
         wait_key $'\n' > /dev/null
         hide
         return
       fi
-      show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" enter "to set it up, or Space to continue without"
+      show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" "@enter-default|to set it up|*|@space|to continue without"
       if [ "$(wait_key $' \n')" = " " ]; then hide; return; fi
-      update "Setting up..." "" ""
+      update "Setting up..."
       local out
       if out=$("$ROLLBACK" provision 2>&1); then
         echo "rollback protection: $out" > /dev/kmsg
         hide
       else
         echo "rollback protection: setup failed: $out" > /dev/kmsg
-        show rollback-setup "Setting up rollback protection failed: $(tail -1 <<<"$out" | tr -cd '[:print:]')" "" "" enter "to continue without"
+        show rollback-setup "Setting up rollback protection failed: $(tail -1 <<<"$out" | tr -cd '[:print:]' | tr '|' '/')" "" "" "@enter|to continue without"
         wait_key $'\n' > /dev/null
         hide
       fi ;;
@@ -190,8 +202,8 @@ case "${1:-}" in
     fallback=$(record_get fallback)
     case "$kind" in
       damaged)
-        show damaged "$(text_damaged "$version" "$fallback")" \
-          "damaged $version / running $fallback" "" enter "to continue"
+        show damaged "$(text_damaged "$version" "$fallback")" "" \
+          "damaged $version|running $fallback" "@enter|to continue"
         wait_key $'\n' > /dev/null
         record_clear
         hide ;;
@@ -202,8 +214,8 @@ case "${1:-}" in
           record_clear
         else
           # Still that version (or unknown): every boot, as it runs on damaged files.
-          show broken "$(text_broken "$version")" \
-            "damaged $version / no other version starts" "" enter "to continue anyway, or hold the power button to turn off"
+          show broken "$(text_broken "$version")" "$ACTION_REINSTALL" \
+            "damaged $version|no other version starts" "@enter|to continue anyway|*|~hold the power button to turn off"
           wait_key $'\n' > /dev/null
           hide
         fi ;;
@@ -219,32 +231,32 @@ case "${1:-}" in
     action=${2:-} version=${3:-} fallback=${4:-} seconds=${5:-30}
     [[ $seconds =~ ^[0-9]+$ ]] && (( seconds > 0 )) || seconds=30
     if [ "$action" = reboot ]; then
-      show damaged "TungstenOS $version found damaged files it could not repair, so it was set aside. Your computer restarts into the previous version, $fallback." \
-        "damaged $version / next $fallback" "Restarting in $seconds s" "" "" 100
+      show damaged "TungstenOS $version found damaged files it could not repair, so it was set aside. Your computer restarts into the previous version, $fallback." "" \
+        "damaged $version|next $fallback" "Restarting in $seconds s" 100
       what=Restarting
     else
-      show broken "TungstenOS $version has damaged files it cannot repair, and no other version is installed to start instead. It shuts down rather than run on them. Reinstall TungstenOS from a USB drive." \
-        "damaged $version / no other version starts" "Shutting down in $seconds s" "" "" 100
+      show broken "TungstenOS $version has damaged files it cannot repair, and no other version is installed to start instead. It shuts down rather than run on them." "$ACTION_REINSTALL" \
+        "damaged $version|no other version starts" "Shutting down in $seconds s" 100
       what="Shutting down"
     fi
     for (( left = seconds; left > 0; left-- )); do
-      update "$what in $left s" "" "" $(( left * 100 / seconds ))
+      update "$what in $left s" $(( left * 100 / seconds ))
       sleep 1
     done ;;
   demo)
     case "${2:-}" in
       damaged)
-        show damaged "$(text_damaged 202612060125 202612060058)" \
-          "damaged 202612060125 / running 202612060058" "" enter "to continue" ;;
+        show damaged "$(text_damaged 202612060125 202612060058)" "" \
+          "damaged 202612060125|running 202612060058" "@enter|to continue" ;;
       broken)
-        show broken "$(text_broken 202612060125)" \
-          "damaged 202612060125 / no other version starts" "" enter "to continue anyway, or hold the power button to turn off" ;;
+        show broken "$(text_broken 202612060125)" "$ACTION_REINSTALL" \
+          "damaged 202612060125|no other version starts" "@enter|to continue anyway|*|~hold the power button to turn off" ;;
       secureboot)
-        show secureboot "$TEXT_SECUREBOOT" "" "Continuing in 7 s" space "to pause" 72 ;;
+        show secureboot "$TEXT_SECUREBOOT" "" "" "Continuing in 7 s|*|@space|to pause" 72 ;;
       rollback)
-        show rollback "$(text_rollback 202612060125)" "epoch 3 / floor 5" "" enter "to restart" ;;
+        show rollback "$(text_rollback 202612060125)" "$ACTION_ROLLBACK" "epoch 3|floor 5" "@enter|to restart" ;;
       rollback-setup)
-        show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" enter "to set it up, or Space to continue without" ;;
+        show rollback-setup "$TEXT_ROLLBACK_SETUP" "" "" "@enter-default|to set it up|*|@space|to continue without" ;;
       *) echo "usage: boot-warning demo damaged|broken|secureboot|rollback|rollback-setup" >&2; exit 2 ;;
     esac ;;
   hide) hide ;;

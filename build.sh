@@ -520,13 +520,14 @@ for l in warn-red warn-amber warn-burnt; do
   rsvg-convert -w 512 -h 512 -o $T/$l.png $T/$l.svg
 done
 rsvg-convert -o $T/warn-bar-track.png $T/warn-bar-track.svg
+rsvg-convert -w 64 -h 64 -o $T/warn-dot.png $T/warn-dot.svg
 rsvg-convert -o $T/warn-bar-fill.png $T/warn-bar-fill.svg
 for t in damaged broken secureboot rollback rollback-setup; do
   for h in 40 48 56 64 72 88 104; do
     rsvg-convert -h $h -o $T/warn-title-$t-$h.png $T/warn-title-$t.svg
   done
 done
-for k in enter space; do
+for k in enter enter-default space; do
   for h in 28 34 40 48; do
     rsvg-convert -h $h -o $T/warn-key-$k-$h.png $T/warn-key-$k.svg
   done

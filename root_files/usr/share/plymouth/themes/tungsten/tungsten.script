@@ -148,27 +148,38 @@ Plymouth.SetHideMessageFunction(hide_message_cb);
 #                                       yet); clears the previous screen
 #   tungsten-warning:text:<part>        the explanation, in parts appended as they come
 #                                       (wrapped to the screen here)
-#   tungsten-warning:details:<line>     one line in the monospace font
-#   tungsten-warning:prompt:<before>|<key>|<after>   the bottom line: text, a key cap
-#                                       (enter, space or empty), text
+#   tungsten-warning:action:<part>      what to do, in parts: a brighter line below it
+#   tungsten-warning:details:<a>|<b>|.. one line in the monospace font, the fields joined by
+#                                       dots
+#   tungsten-warning:prompt:<item>|..   the bottom line, item by item: @<key> a key cap
+#                                       (enter; enter-default, filled: the choice taken by
+#                                       default; space), * a dot between choices, ~<text>
+#                                       dimmed text, anything else text
 #   tungsten-warning:progress:<0-100>   fills the countdown bar (empty: no bar)
 #   tungsten-warning:show
 # After show, prompt and progress redraw it (the countdown). plymouth hide-message
 # --text=tungsten-warning:show returns to the splash (Plymouth hides only a message whose
 # text matches one it showed). Headlines and key caps are images (warn-*.png, Manrope SemiBold);
 # the rest is text in the initramfs fonts (Plymouth.ttf: Manrope Medium, and JetBrains Mono).
+# The dots are an image too (warn-dot.png): the initramfs runs in the C locale, where a "·"
+# sent as text came out as a box.
 warn_shown = 0;
 warn_logo = Sprite();
 warn_title = Sprite();
-warn_detail = Sprite();
-warn_before = Sprite();
-warn_key = Sprite();
-warn_after = Sprite();
 warn_track = Sprite();
 warn_fill = Sprite();
 warn_body_max = 8;
 for (i = 0; i < warn_body_max; i++)
   warn_body[i] = Sprite();
+warn_action_max = 3;
+for (i = 0; i < warn_action_max; i++)
+  warn_action[i] = Sprite();
+warn_item_max = 12;
+for (i = 0; i < warn_item_max; i++) {
+  warn_row[i] = Sprite();
+  warn_det[i] = Sprite();
+}
+warn_dot_image = Image("warn-dot.png");
 warn_red_image = Image("warn-red.png");
 warn_burnt_image = Image("warn-burnt.png");
 warn_amber_image = Image("warn-amber.png");
@@ -237,8 +248,9 @@ fun warn_sized(name, sizes, target) {
 warn_kind = "";
 warn_building = 0;
 warn_body_text = "";
+warn_action_text = "";
 warn_details = "";
-warn_prompt = warn_split("||", "|");
+warn_prompt = warn_split("", "|");
 warn_progress = "";
 
 fun warn_command(command) {
@@ -257,11 +269,14 @@ fun warn_command(command) {
     global.warn_building = 1;
     global.warn_kind = arg;
     global.warn_body_text = "";
+    global.warn_action_text = "";
     global.warn_details = "";
-    global.warn_prompt = warn_split("||", "|");
+    global.warn_prompt = warn_split("", "|");
     global.warn_progress = "";
   } else if (name == "text") {
     global.warn_body_text = global.warn_body_text + arg;
+  } else if (name == "action") {
+    global.warn_action_text = global.warn_action_text + arg;
   } else if (name == "details") {
     global.warn_details = arg;
   } else if (name == "prompt") {
@@ -280,20 +295,49 @@ fun warn_hide() {
   global.warn_shown = 0;
   global.warn_logo.SetOpacity(0);
   global.warn_title.SetOpacity(0);
-  global.warn_detail.SetOpacity(0);
-  global.warn_before.SetOpacity(0);
-  global.warn_key.SetOpacity(0);
-  global.warn_after.SetOpacity(0);
   global.warn_track.SetOpacity(0);
   global.warn_fill.SetOpacity(0);
   for (i = 0; i < global.warn_body_max; i++)
     global.warn_body[i].SetOpacity(0);
+  for (i = 0; i < global.warn_action_max; i++)
+    global.warn_action[i].SetOpacity(0);
+  for (i = 0; i < global.warn_item_max; i++) {
+    global.warn_row[i].SetOpacity(0);
+    global.warn_det[i].SetOpacity(0);
+  }
   global.frame.SetOpacity(1);
   global.wordmark.SetOpacity(1);
   if (global.message_shown)
     global.message_sprite.SetOpacity(1);
   # The frame back at its splash size and place.
   layout();
+}
+
+# TEXT wrapped to max_w in FONT: an array of lines (.count).
+fun warn_wrap(text, font, max_w) {
+  words = warn_split(text, " ");
+  n = 0;
+  line = "";
+  for (i = 0; i < words.count; i++) {
+    if (words[i] != "") {
+      cand = words[i];
+      if (line != "")
+        cand = line + " " + words[i];
+      if (line != "" && warn_text(cand, 1, 1, 1, font).GetWidth() > max_w) {
+        lines[n] = line;
+        n++;
+        line = words[i];
+      } else {
+        line = cand;
+      }
+    }
+  }
+  if (line != "") {
+    lines[n] = line;
+    n++;
+  }
+  lines.count = n;
+  return lines;
 }
 
 fun warn_layout() {
@@ -326,66 +370,85 @@ fun warn_layout() {
   else if (kind == "rollback-setup") title = warn_sized("title-rollback-setup", sizes, h * 0.07);
   else title = warn_sized("title-damaged", sizes, h * 0.07);
 
-  # The explanation, wrapped to max_w.
-  words = warn_split(global.warn_body_text, " ");
-  n = 0;
-  line = "";
-  for (i = 0; i < words.count; i++) {
-    cand = words[i];
-    if (line != "")
-      cand = line + " " + words[i];
-    if (line != "" && warn_text(cand, 0.79, 0.81, 0.84, body_font).GetWidth() > max_w) {
-      lines[n] = line;
-      n++;
-      line = words[i];
-    } else {
-      line = cand;
+  # The explanation and what to do, wrapped to max_w.
+  lines = warn_wrap(global.warn_body_text, body_font, max_w);
+  n = Math.Min(lines.count, global.warn_body_max);
+  action_font = "Sans Bold " + body_px + "px";
+  alines = warn_wrap(global.warn_action_text, action_font, max_w);
+  na = Math.Min(alines.count, global.warn_action_max);
+  line_h = Math.Int(body_px * 1.6);
+
+  # The details: monospace fields joined by dots.
+  dfields = warn_split(global.warn_details, "|");
+  nd = 0;
+  det_w = 0;
+  det_h = 0;
+  dgap = Math.Int(body_px * 0.5);
+  ddot = Math.Max(3, Math.Int(body_px * 0.16));
+  for (i = 0; i < dfields.count; i++) {
+    if (dfields[i] != "" && nd + 2 <= global.warn_item_max) {
+      if (nd > 0) {
+        ditem[nd] = global.warn_dot_image.Scale(ddot, ddot);
+        det_w = det_w + ddot + 2 * dgap;
+        nd++;
+      }
+      ditem[nd] = warn_text(dfields[i], 0.55, 0.58, 0.62, mono_font);
+      det_w = det_w + ditem[nd].GetWidth();
+      det_h = Math.Max(det_h, ditem[nd].GetHeight());
+      nd++;
     }
   }
-  if (line != "") {
-    lines[n] = line;
-    n++;
-  }
-  if (n > global.warn_body_max) n = global.warn_body_max;
-  line_h = Math.Int(body_px * 1.6);
-  detail = warn_text(global.warn_details, 0.55, 0.58, 0.62, mono_font);
 
-  # The prompt line at the bottom: text, key cap, text.
+  # The bottom line: key caps, text, dimmed text and dots, item by item.
   ksizes[0] = 28; ksizes[1] = 34; ksizes[2] = 40; ksizes[3] = 48;
   ksizes.count = 4;
-  key_h = 0;
-  key_w = 0;
   gap = Math.Int(body_px * 0.6);
-  before = warn_text(prompt[0], 0.93, 0.94, 0.95, body_font);
-  after = warn_text(prompt[2], 0.93, 0.94, 0.95, body_font);
-  if (prompt[1] != "") {
-    key = warn_sized("key-" + prompt[1], ksizes, h * 0.042);
-    key_h = key.GetHeight();
-    key_w = key.GetWidth();
+  pdot = Math.Max(4, Math.Int(body_px * 0.2));
+  ni = 0;
+  row_w = 0;
+  row_h = 0;
+  for (i = 0; i < prompt.count; i++) {
+    item = prompt[i];
+    if (item != "" && ni < global.warn_item_max) {
+      first = String(item).CharAt(0);
+      rest = String(item).SubString(1, String(item).Length());
+      isdot[ni] = 0;
+      if (first == "@") {
+        img[ni] = warn_sized("key-" + rest, ksizes, h * 0.042);
+      } else if (item == "*") {
+        img[ni] = global.warn_dot_image.Scale(pdot, pdot);
+        isdot[ni] = 1;
+      } else if (first == "~") {
+        img[ni] = warn_text(rest, 0.55, 0.58, 0.62, body_font);
+      } else {
+        img[ni] = warn_text(item, 0.93, 0.94, 0.95, body_font);
+      }
+      row_w = row_w + img[ni].GetWidth();
+      row_h = Math.Max(row_h, img[ni].GetHeight());
+      ni++;
+    }
   }
-  row_h = Math.Max(key_h, before.GetHeight());
+  # A dot keeps more room on both sides than the gap between a key cap and its text.
+  for (i = 1; i < ni; i++) {
+    if (isdot[i] || isdot[i - 1]) row_w = row_w + Math.Int(gap * 1.6);
+    else row_w = row_w + gap;
+  }
   row_y = y0 + h - Math.Int(h * 0.08) - row_h;
-  row_w = before.GetWidth() + key_w + after.GetWidth();
-  if (prompt[0] != "" && key_w > 0) row_w = row_w + gap;
-  if (prompt[2] != "" && key_w > 0) row_w = row_w + gap;
   x = x0 + w / 2 - row_w / 2;
-  global.warn_before.SetImage(before);
-  global.warn_before.SetPosition(x, row_y + row_h / 2 - before.GetHeight() / 2, 20);
-  global.warn_before.SetOpacity(1);
-  x = x + before.GetWidth();
-  if (key_w > 0) {
-    if (prompt[0] != "") x = x + gap;
-    global.warn_key.SetImage(key);
-    global.warn_key.SetPosition(x, row_y + row_h / 2 - key_h / 2, 20);
-    global.warn_key.SetOpacity(1);
-    x = x + key_w;
-    if (prompt[2] != "") x = x + gap;
-  } else {
-    global.warn_key.SetOpacity(0);
+  for (i = 0; i < global.warn_item_max; i++) {
+    if (i < ni) {
+      if (i > 0) {
+        if (isdot[i] || isdot[i - 1]) x = x + Math.Int(gap * 1.6);
+        else x = x + gap;
+      }
+      global.warn_row[i].SetImage(img[i]);
+      global.warn_row[i].SetPosition(x, row_y + row_h / 2 - img[i].GetHeight() / 2, 20);
+      global.warn_row[i].SetOpacity(1);
+      x = x + img[i].GetWidth();
+    } else {
+      global.warn_row[i].SetOpacity(0);
+    }
   }
-  global.warn_after.SetImage(after);
-  global.warn_after.SetPosition(x, row_y + row_h / 2 - after.GetHeight() / 2, 20);
-  global.warn_after.SetOpacity(1);
 
   # The countdown bar above it.
   progress = warn_number(global.warn_progress);
@@ -412,10 +475,12 @@ fun warn_layout() {
     global.warn_fill.SetOpacity(0);
   }
 
-  # Logo, headline, explanation and details, centred in the space above.
+  # Logo, headline, explanation, action and details, centred in the space above.
   g1 = Math.Int(h * 0.04);
   g2 = Math.Int(h * 0.025);
-  total = logo + g1 + title.GetHeight() + g2 + n * line_h + g2 + detail.GetHeight();
+  total = logo + g1 + title.GetHeight() + g2 + n * line_h;
+  if (na > 0) total = total + g2 + na * line_h;
+  if (nd > 0) total = total + g2 + det_h;
   y = y0 + Math.Max(Math.Int(h * 0.05), (bar_top - y0 - Math.Int(h * 0.04)) / 2 - total / 2);
   lx = x0 + w / 2 - logo / 2;
   global.frame.SetImage(global.frame_image.Scale(logo, logo));
@@ -439,10 +504,31 @@ fun warn_layout() {
       global.warn_body[i].SetOpacity(0);
     }
   }
-  y = y + n * line_h + g2;
-  global.warn_detail.SetImage(detail);
-  global.warn_detail.SetPosition(center_x(detail), y, 20);
-  global.warn_detail.SetOpacity(1);
+  y = y + n * line_h;
+  if (na > 0) y = y + g2;
+  for (i = 0; i < global.warn_action_max; i++) {
+    if (i < na) {
+      t = warn_text(alines[i], 0.96, 0.97, 0.98, action_font);
+      global.warn_action[i].SetImage(t);
+      global.warn_action[i].SetPosition(center_x(t), y + i * line_h, 20);
+      global.warn_action[i].SetOpacity(1);
+    } else {
+      global.warn_action[i].SetOpacity(0);
+    }
+  }
+  y = y + na * line_h + g2;
+  x = x0 + w / 2 - det_w / 2;
+  for (i = 0; i < global.warn_item_max; i++) {
+    if (i < nd) {
+      global.warn_det[i].SetImage(ditem[i]);
+      global.warn_det[i].SetPosition(x, y + det_h / 2 - ditem[i].GetHeight() / 2, 20);
+      global.warn_det[i].SetOpacity(1);
+      x = x + ditem[i].GetWidth();
+      if (i + 1 < nd) x = x + dgap;
+    } else {
+      global.warn_det[i].SetOpacity(0);
+    }
+  }
 }
 
 fun layout() {

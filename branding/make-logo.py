@@ -140,23 +140,35 @@ write(T + "wordmark.svg",
 
 
 # Boot warning screens (/usr/lib/tungsten/boot-warning): the cell with the filament in the
-# state's colour, drawn over frame.png. Glowing red: /usr was damaged and the previous
-# version started. Burnt out (dark, broken, no glow): damaged with nothing to fall back to.
-# Amber: Secure Boot is off. Headlines and key caps are fixed text in Manrope SemiBold,
-# rendered to PNG at build time like the wordmark (Plymouth draws text in one weight only).
-RED, RED_HOT, BURNT, BURNT_CORE = "#ff6b61", "#ffd9d5", "#a8342c", "#4a1814"
-AMBER, AMBER_HOT = "#ffc53d", "#fff1c9"
-for name, color, core in (("red", RED, RED_HOT), ("amber", AMBER, AMBER_HOT)):
-    write(T + f"warn-{name}.svg", svg(
-        glow_path(color, 30, 0.5)
-        + f'<circle cx="0" cy="0" r="22" fill="{color}" opacity=".45" filter="url(#blur)"/>\n'
-        + filament(coil(W), color, 3.7) + f'<circle cx="0" cy="0" r="9" fill="{core}"/>\n'))
-# Broken where the inner strokes meet the centre: a short piece left hanging on the left.
+# state's colour, drawn over frame.png, as a straight W (the splash keeps its coil): calmer
+# than the heated filament, and the same on every screen. Glowing red: /usr was damaged and
+# the previous version started, or this version is below the rollback floor. Burnt out
+# (dark, broken, no glow): damaged with nothing to fall back to. Amber: Secure Boot is off,
+# or rollback protection is not set up. Headlines and key caps are fixed text in Manrope
+# SemiBold, rendered to PNG at build time like the wordmark (Plymouth draws text in one
+# weight only).
+RED, BURNT = "#ff6b61", "#a8342c"
+AMBER = "#ffc53d"
+for name, color in (("red", RED), ("amber", AMBER)):
+    write(T + f"warn-{name}.svg", svg(glow_path(color, 22, 0.55) + filament(line(W), color, 4.2)))
+
+
+def along(p1, p2, t):
+    return (p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t)
+
+
+# Broken where the inner strokes meet the centre: the left one stops short, with a piece
+# hanging down from where it broke; the right one is gone for its first third.
 edges = list(zip(W, W[1:]))
-pieces = [coil_points(*edges[0]), coil_points(*edges[1], 0, 0.58), coil_points(*edges[1], 0.70, 0.80),
-          coil_points(*edges[2], 0.32, 1), coil_points(*edges[3])]
-write(T + "warn-burnt.svg", svg("".join(filament(line(p), BURNT, 3.7) for p in pieces)
-                                + f'<circle cx="0" cy="0" r="9" fill="{BURNT_CORE}"/>\n'))
+break_at = along(*edges[1], 0.70)
+hang = (break_at[0] + 9.0, break_at[1] + 6.5)
+pieces = [[edges[0][0], edges[0][1]], [edges[1][0], along(*edges[1], 0.58)], [break_at, hang],
+          [along(*edges[2], 0.32), edges[2][1]], [edges[3][0], edges[3][1]]]
+write(T + "warn-burnt.svg", svg("".join(filament(line(p), BURNT, 4.2) for p in pieces)))
+# The dot between details and between choices on the bottom line.
+write(T + "warn-dot.svg",
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
+      '<circle cx="8" cy="8" r="7" fill="#6b717c"/></svg>\n')
 
 def text_svg(text, color, size=84, weight=600):
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 140" width="1800" height="140">\n'
@@ -171,12 +183,16 @@ write(T + "warn-title-secureboot.svg", text_svg("Secure Boot is off", AMBER))
 # amber, the TPM has no floor yet.
 write(T + "warn-title-rollback.svg", text_svg("This version may not start", RED))
 write(T + "warn-title-rollback-setup.svg", text_svg("Rollback protection is off", AMBER))
-for key in ("Enter", "Space"):
-    write(T + f"warn-key-{key.lower()}.svg",
+# Outlined key caps; enter-default is filled: the choice taken by default when a screen
+# offers two.
+for name, key, fill, stroke, ink in (("enter", "Enter", "none", "#6b717c", "#eef0f3"),
+                                     ("space", "Space", "none", "#6b717c", "#eef0f3"),
+                                     ("enter-default", "Enter", "#eef0f3", "#eef0f3", "#0d0f12")):
+    write(T + f"warn-key-{name}.svg",
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48" width="120" height="48">\n'
-          '<rect x="1.5" y="1.5" width="117" height="45" rx="9" fill="none" stroke="#6b717c" stroke-width="2.5"/>\n'
+          f'<rect x="1.5" y="1.5" width="117" height="45" rx="9" fill="{fill}" stroke="{stroke}" stroke-width="2.5"/>\n'
           '<text x="60" y="32" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="600" '
-          f'font-size="22" fill="#eef0f3">{key}</text>\n</svg>\n')
+          f'font-size="22" fill="{ink}">{key}</text>\n</svg>\n')
 # Countdown bar: solid pixels, scaled by the script.
 for name, color in (("track", "#1d2026"), ("fill", AMBER)):
     write(T + f"warn-bar-{name}.svg",
