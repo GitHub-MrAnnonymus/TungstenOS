@@ -1,0 +1,155 @@
+#!/bin/bash
+# Rollback protection: the lowest epoch allowed to start, kept in the TPM where an older
+# TungstenOS cannot lower it.
+#
+# Each version carries an epoch (TUNGSTEN_EPOCH in os-release, from the repository's
+# rollback-epoch file), raised with every kernel update (kernel/update-kernel.sh) and by
+# hand for other holes reachable before login. A version whose epoch is below the floor
+# is refused before the disk passphrase (boot-warning), so an old, vulnerable TungstenOS
+# that is still signed cannot be put back on the disk to take the passphrase.
+#
+# The floor is a TPM counter (it only goes up, one step per increment) minus its value
+# when it was set up. A counter starts at the highest value any counter on that TPM ever
+# had, not at 0, so that starting value is kept in a second index, written once and then
+# locked for good (writedefine). Neither index can be deleted from the running system:
+# policydelete makes deletion need the platform hierarchy (TPM2_NV_UndefineSpaceSpecial),
+# which the firmware locks before any OS starts. Only a TPM clear in the firmware setup
+# removes them, which also ends TPM unlock. Every check compares both indexes' attributes
+# and deletion policy with these values, so indexes made to look like them fail.
+#
+#   rollback status       this version's epoch, the floor, the indexes
+#   rollback provision    creates both indexes (floor 0) if there are none; idempotent
+#   rollback raise        raises the floor to this version's epoch (never lowers it)
+#   rollback check        exit 0: may start; 10: epoch below the floor; 11: indexes
+#                         missing or not ours (TPM cleared?); 12: no TPM; 13: no epoch
+set -uo pipefail
+export TPM2TOOLS_TCTI=${TPM2TOOLS_TCTI:-device:/dev/tpmrm0}
+
+COUNTER=0x01354e57
+BASE=0x01354e58
+# TPMA_NV without the bits the TPM sets itself (written, writelocked):
+# counter: nt=counter | authwrite | authread | policydelete | no_da
+COUNTER_ATTRS=0x02040414
+# base: nt=ordinary | authwrite | writedefine | authread | policydelete | no_da
+BASE_ATTRS=0x02042404
+WRITTEN=0x20000000
+WRITELOCKED=0x00000800
+# PolicyCommandCode(TPM2_CC_NV_UndefineSpaceSpecial), SHA-256: only that command, which
+# also needs platform authorization, may delete either index.
+POLICY=1d2dc485e177ddd0a40a344913ceeb420caa093c42587d2e1b132b157ccb5db0
+
+OS_RELEASE=${TUNGSTEN_OS_RELEASE:-}
+if [ -z "$OS_RELEASE" ]; then
+  for f in /etc/initrd-release /usr/lib/os-release; do [ -r "$f" ] && { OS_RELEASE=$f; break; }; done
+fi
+
+die() { echo "rollback: $1" >&2; exit "${2:-1}"; }
+
+epoch() {
+  local e
+  e=$(sed -n 's/^TUNGSTEN_EPOCH=//p' "$OS_RELEASE" 2>/dev/null | tr -d '"' | head -1)
+  [[ $e =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+  echo "$e"
+}
+
+have_tpm() { [ -c /dev/tpmrm0 ]; }
+
+# attributes INDEX: the attribute value, empty if there is no such index or it is not
+# protected by our deletion policy.
+attributes() {
+  local pub attrs policy
+  pub=$(tpm2_nvreadpublic "$1" 2>/dev/null) || return 0
+  attrs=$(awk '/attributes:/ {a=1} a && /value:/ {print $2; exit}' <<<"$pub")
+  policy=$(awk -F': *' '/authorization policy:/ {print tolower($2); exit}' <<<"$pub")
+  [[ $attrs =~ ^0x[0-9a-fA-F]+$ ]] && [ "$policy" = "$POLICY" ] && echo "$attrs"
+}
+
+# Prints "missing" (neither index), "ours" (both as set up, the base written and locked)
+# or "foreign" (anything else).
+state() {
+  local c b
+  c=$(attributes "$COUNTER")
+  b=$(attributes "$BASE")
+  if [ -z "$c" ] && [ -z "$b" ] && ! tpm2_nvreadpublic "$COUNTER" >/dev/null 2>&1 &&
+     ! tpm2_nvreadpublic "$BASE" >/dev/null 2>&1; then
+    echo missing; return
+  fi
+  if [ -n "$c" ] && [ -n "$b" ] &&
+     (( (c & ~WRITTEN) == COUNTER_ATTRS && (c & WRITTEN) )) &&
+     (( (b & ~(WRITTEN | WRITELOCKED)) == BASE_ATTRS && (b & WRITTEN) && (b & WRITELOCKED) )); then
+    echo ours
+  else
+    echo foreign
+  fi
+}
+
+# read8 INDEX: the index's 8 bytes as a number (below 2^63).
+read8() {
+  local hex
+  hex=$(tpm2_nvread "$1" -s 8 2>/dev/null | od -An -tx1 | tr -d ' \n')
+  [[ $hex =~ ^[0-7][0-9a-f]{15}$ ]] || return 1
+  echo $((16#$hex))
+}
+
+# The floor: the counter's steps since it was set up.
+floor() {
+  local c b
+  c=$(read8 "$COUNTER") && b=$(read8 "$BASE") || return 1
+  (( c >= b )) || return 1
+  echo $((c - b))
+}
+
+case "${1:-}" in
+  status)
+    e=$(epoch) || e="none"
+    echo "epoch:   $e (this version)"
+    if ! have_tpm; then echo "indexes: no TPM"; exit 0; fi
+    s=$(state)
+    echo "indexes: $COUNTER, $BASE: $s"
+    if [ "$s" = ours ]; then f=$(floor) || f="unreadable"; echo "floor:   $f"; fi
+    ;;
+  provision)
+    have_tpm || die "no TPM" 12
+    case $(state) in
+      ours) echo "rollback: already set up (floor $(floor))"; exit 0 ;;
+      foreign) die "$COUNTER or $BASE exists but is not ours: refusing to touch them" 11 ;;
+    esac
+    work=$(mktemp -d) || exit 1
+    trap 'rm -rf "$work"' EXIT
+    printf '%b' "$(sed 's/../\\x&/g' <<<"$POLICY")" > "$work/policy" ||
+      die "could not write the deletion policy"
+    # Owner authorization is empty on these systems (TPM unlock uses its own keys).
+    tpm2_nvdefine "$COUNTER" -C o -s 8 -a "nt=counter|authwrite|authread|policydelete|no_da" \
+      -L "$work/policy" >/dev/null || die "could not create $COUNTER"
+    tpm2_nvincrement "$COUNTER" >/dev/null || die "could not initialize $COUNTER"
+    start=$(read8 "$COUNTER") || die "could not read $COUNTER"
+    tpm2_nvdefine "$BASE" -C o -s 8 -a "authwrite|writedefine|authread|policydelete|no_da" \
+      -L "$work/policy" >/dev/null || die "could not create $BASE"
+    printf '%b' "$(printf '%016x' "$start" | sed 's/../\\x&/g')" > "$work/base"
+    tpm2_nvwrite "$BASE" -i "$work/base" >/dev/null || die "could not write $BASE"
+    tpm2_nvwritelock "$BASE" >/dev/null || die "could not lock $BASE"
+    [ "$(state)" = ours ] && [ "$(floor)" = 0 ] || die "created, but it does not check out" 11
+    echo "rollback: set up (floor 0)"
+    ;;
+  raise)
+    e=$(epoch) || die "no TUNGSTEN_EPOCH in $OS_RELEASE" 13
+    have_tpm || die "no TPM" 12
+    [ "$(state)" = ours ] || die "indexes missing or not ours" 11
+    f=$(floor) || die "could not read the floor" 11
+    from=$f
+    while (( f < e )); do
+      tpm2_nvincrement "$COUNTER" >/dev/null || die "could not raise the floor (at $f)"
+      f=$(floor) || die "could not read the floor" 11
+    done
+    if (( from == f )); then echo "rollback: floor $f already covers epoch $e"
+    else echo "rollback: floor $from -> $f"; fi
+    ;;
+  check)
+    e=$(epoch) || die "no TUNGSTEN_EPOCH in $OS_RELEASE" 13
+    have_tpm || die "no TPM" 12
+    [ "$(state)" = ours ] || die "indexes missing or not ours" 11
+    f=$(floor) || die "could not read the floor" 11
+    (( e >= f )) || die "epoch $e is below the floor $f" 10
+    ;;
+  *) echo "usage: rollback status|provision|raise|check" >&2; exit 2 ;;
+esac

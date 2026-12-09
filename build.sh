@@ -186,10 +186,17 @@ sed -i -e 's/^NAME=.*/NAME="TungstenOS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Tun
   -e 's/^ID=.*/ID=tungstenos/' -e '/^ID_LIKE=/d' -e '/^LOGO=/d' "$WORKDIR"/usr/lib/os-release
 grep -qx 'ID=tungstenos' "$WORKDIR"/usr/lib/os-release
 printf 'ID_LIKE=arch\nLOGO=tungstenos\n' >> "$WORKDIR"/usr/lib/os-release
+# Rollback protection epoch (/usr/lib/tungsten/rollback): versions below the floor in the
+# TPM are refused before the disk passphrase. It lives in the repository's rollback-epoch
+# file: the kernel updater raises it with every kernel update, and it is raised by hand
+# for other holes reachable before login; ordinary releases keep it.
+TUNGSTEN_EPOCH=$(cat "$SRC"/rollback-epoch)
+[[ $TUNGSTEN_EPOCH =~ ^[1-9][0-9]{0,8}$ ]] || { echo "rollback-epoch: not a number" >&2; exit 1; }
 cat >> "$WORKDIR"/usr/lib/os-release <<EOF
 IMAGE_ID=${IMAGE_ID}
 IMAGE_VERSION=${OS_BUILD_TAG}
 SYSEXT_LEVEL=${OS_BUILD_TAG}
+TUNGSTEN_EPOCH=${TUNGSTEN_EPOCH}
 EOF
 
 # dnscrypt-proxy: set each key, failing if it isn't present exactly once.

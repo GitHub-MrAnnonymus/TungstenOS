@@ -76,4 +76,10 @@ if [ "$review" -eq 0 ]; then
   cmp -s config.slim "$G/slim.old" || note "config.slim changed (new or renamed kernel options)"
 fi
 
+# Rollback protection: every kernel update fixes holes an attacker could use before login
+# on an older version, so once a device runs this one, older ones may no longer start.
+epoch=$(cat ../rollback-epoch)
+echo $((epoch + 1)) > ../rollback-epoch
+echo "Rollback epoch $epoch -> $((epoch + 1))" >> "$REPORT"
+
 exit $(( review ? 10 : 0 ))
