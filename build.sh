@@ -171,9 +171,10 @@ install -Dm755 "$SRC"/scripts/remove-suid.sh "$WORKDIR$STAGE"/remove-suid.sh
 sed -i "s|@UPDATE_URL@|${UPDATE_URL}|; s|@IMAGE_ID@|${IMAGE_ID}|g" "$WORKDIR"/usr/lib/sysupdate.d/*.transfer
 # Build provenance of updates (/usr/lib/tungsten/provenance): the repository whose build.yml
 # must have built a release's SHA256SUMS, from a GitHub update URL. Off for other sources
-# (dev builds with no releases). warn: reported only, until enforce is switched on.
+# (dev builds with no releases). Releases enforce it: an update without valid provenance is
+# refused even with a good signature. Dev builds only report (their updates are local).
 if [[ $UPDATE_URL =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/ ]]; then
-  printf 'MODE=warn\nREPO=%s\n' "${BASH_REMATCH[1]}" > "$WORKDIR"/usr/lib/tungsten/provenance.conf
+  printf 'MODE=enforce\nREPO=%s\n' "${BASH_REMATCH[1]}" > "$WORKDIR"/usr/lib/tungsten/provenance.conf
 elif [ -n "${PROVENANCE_REPO:-}" ]; then   # dev builds (install/dev): the checkout's repository
   printf 'MODE=warn\nREPO=%s\n' "$PROVENANCE_REPO" > "$WORKDIR"/usr/lib/tungsten/provenance.conf
 else

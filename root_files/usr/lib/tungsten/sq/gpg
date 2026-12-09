@@ -13,7 +13,8 @@
 # GitHub artifact attestation). Whatever sysupdate then installs is listed in this file
 # with its checksum, so the check covers every file of the update. Its mode
 # (/usr/lib/tungsten/provenance.conf): warn reports and lets the update go ahead, enforce
-# refuses an update without valid provenance.
+# refuses an update without valid provenance (MODE=warn in /etc/tungsten/provenance.conf
+# turns it down to warn, should the check itself break).
 verify=0 stdin=0
 for a; do
   shift
@@ -41,5 +42,6 @@ done
 # Only enforce mode may fail the check: in warn mode not even a crash of the provenance
 # check can stop an update (the one that would bring its fix).
 /usr/lib/tungsten/provenance "$data" && exit 0
-grep -qx 'MODE=enforce' /usr/lib/tungsten/provenance.conf 2>/dev/null && exit 1
+grep -qx 'MODE=enforce' /usr/lib/tungsten/provenance.conf 2>/dev/null &&
+  ! grep -qx 'MODE=warn' /etc/tungsten/provenance.conf 2>/dev/null && exit 1
 exit 0

@@ -14,6 +14,13 @@
 #
 # Mode, from provenance.conf: warn (report, exit 0), enforce (exit 1 without valid
 # provenance, which fails the signature check and so the update), off.
+#
+# Way out, should the check itself break (say Sigstore's trust roots change in a way this
+# gh cannot follow), which would otherwise also block the update that fixes it: a line
+# MODE=warn in /etc/tungsten/provenance.conf (root only) turns enforce down to warn.
+# Nothing else in that file counts. It does not weaken what enforce is for: someone with
+# the stolen signing key cannot write to /etc on the device, and root there can already
+# do anything.
 set -uo pipefail
 file=${1:?usage: provenance SHA256SUMS}
 CONF=/usr/lib/tungsten/provenance.conf
@@ -22,6 +29,7 @@ MODE=off REPO=
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
 case $MODE in warn|enforce) ;; *) exit 0 ;; esac
+[ "$MODE" = enforce ] && grep -qx 'MODE=warn' /etc/tungsten/provenance.conf 2>/dev/null && MODE=warn
 [[ $REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { MODE=warn; REPO=; }
 
 digest=$(sha256sum "$file" | cut -d' ' -f1)
