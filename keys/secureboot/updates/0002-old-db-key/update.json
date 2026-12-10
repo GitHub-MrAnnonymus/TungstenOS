@@ -1,0 +1,13 @@
+{
+  "name": "old-db-key",
+  "var": "dbx",
+  "kind": "dbx-cert",
+  "created": "2026-12-10T03:06:35+00:00",
+  "entries": [
+    {
+      "type": "x509",
+      "sha256": "06c4ada75953c0dce6f972c6f7d55f3a72e15b1431ba4ece92e71cd3e0006498",
+      "subject": "CN=TungstenOS db"
+    }
+  ]
+}
