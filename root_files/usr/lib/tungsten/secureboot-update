@@ -7,6 +7,11 @@
 # boots from: systemd-boot, a UKI (either A/B slot) or an add-on. It applies on a later
 # boot, once those are gone. The firmware checks the KEK signature itself and refuses
 # updates for another key hierarchy (e.g. development keys).
+#
+# It also replaces systemd-boot on the ESP when it is signed with another key than this
+# image's (after a db key rotation): bootctl update only installs newer versions, so the
+# old signature would otherwise stay until the next systemd release, and the revocation
+# of the old key would wait for it.
 # State for Tungsten Guard: /var/lib/tungsten/secureboot-updates.json
 set -uo pipefail
 UPD=/usr/share/tungsten/secureboot-updates
@@ -27,12 +32,83 @@ save() {
 }
 
 sb=$(bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: *//p' | head -1)
-if [[ $sb != enabled* ]] || [ ! -d "$UPD" ]; then
+if [[ $sb != enabled* ]]; then
   save; exit 0
 fi
 
-# What the firmware and systemd-boot load from the ESP.
 ESP=$(bootctl --print-esp-path 2>/dev/null) || { save; exit 0; }
+
+# --- systemd-boot signed with this image's key ---
+IMAGE_CERT=/usr/lib/verity.d/tungsten.crt
+IMAGE_BOOTLOADER=/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed
+bootloader_replaced=0
+
+# The systemd-boot version a binary carries ("262.2"), or nothing if it is not systemd-boot.
+bootloader_version() {
+  local file=$1
+  grep -ao 'LoaderInfo: systemd-boot [^ ]*' "$file" 2>/dev/null | head -n 1 | cut -d' ' -f3
+}
+
+signed_with_image_key() {
+  local file=$1
+  sbverify --cert "$IMAGE_CERT" "$file" >/dev/null 2>&1
+}
+
+refresh_bootloader() {
+  local esp_file=$1
+  local esp_version image_version
+
+  esp_version=$(bootloader_version "$esp_file")
+  image_version=$(bootloader_version "$IMAGE_BOOTLOADER")
+  if [ -z "$esp_version" ] || [ -z "$image_version" ]; then
+    return   # not systemd-boot (another boot loader as the fallback), or unreadable
+  fi
+  if signed_with_image_key "$esp_file"; then
+    return   # already signed with this image's key
+  fi
+  if [ "$(vercmp "$esp_version" "$image_version")" -gt 0 ]; then
+    return   # a newer systemd-boot (this is the older A/B slot): leave it
+  fi
+
+  # Copied next to it first, then renamed over it: never half written.
+  if cp "$IMAGE_BOOTLOADER" "$esp_file.new" && sync "$esp_file.new" && mv -f "$esp_file.new" "$esp_file"; then
+    echo "Replaced ${esp_file#"$ESP"/} with systemd-boot $image_version signed with this image's key"
+    bootloader_replaced=1
+  else
+    rm -f "$esp_file.new"
+    echo "Could not replace ${esp_file#"$ESP"/}" >&2
+  fi
+}
+
+if [ -f "$IMAGE_CERT" ] && signed_with_image_key "$IMAGE_BOOTLOADER"; then
+  for esp_file in "$ESP"/EFI/systemd/systemd-bootx64.efi "$ESP"/EFI/BOOT/BOOTX64.EFI; do
+    if [ -f "$esp_file" ]; then
+      refresh_bootloader "$esp_file"
+    fi
+  done
+fi
+
+# The next boot measures the new database into PCR 7 (and a replaced systemd-boot into
+# PCR 4): predict it, so the disk keeps unlocking from the TPM (only where a pcrlock
+# policy exists).
+predict_next_boot() {
+  if [ ! -e /var/lib/systemd/pcrlock.json ]; then
+    return
+  fi
+  if [ "${changed:-0}" = 1 ] || [ "$bootloader_replaced" = 1 ]; then
+    systemctl restart systemd-pcrlock-secureboot-policy.service
+    /usr/local/lib/tungsten/pcrlock-predict --make-policy
+  fi
+}
+
+# --- Database updates ---
+if [ ! -d "$UPD" ]; then
+  save
+  predict_next_boot
+  exit 0
+fi
+
+# What the firmware and systemd-boot load from the ESP.
 mapfile -t BINS < <(find "$ESP/EFI" "$ESP/loader/addons" -type f -iname '*.efi' 2>/dev/null)
 declare -A HASH_OF=()
 for f in "${BINS[@]}"; do
@@ -84,10 +160,4 @@ for dir in "$UPD"/*/; do
   rm -f "$tmp"
 done
 save
-
-# The next boot measures the new database into PCR 7: predict it, so the disk keeps
-# unlocking from the TPM (only where a pcrlock policy exists).
-if [ "$changed" = 1 ] && [ -e /var/lib/systemd/pcrlock.json ]; then
-  systemctl restart systemd-pcrlock-secureboot-policy.service
-  /usr/local/lib/tungsten/pcrlock-predict --make-policy
-fi
+predict_next_boot
