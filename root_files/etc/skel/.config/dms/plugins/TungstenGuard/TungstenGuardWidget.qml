@@ -1304,8 +1304,8 @@ PluginComponent {
                         detail: root.sbdbPending.length > 0
                                 ? root.sbdbPending.map(p => p.name + ": " + p.reason).join("\n")
                                   + "\nApplies at a boot once the affected files are replaced"
-                                : (applied > 0 ? applied + " TungstenOS revocation update" + (applied > 1 ? "s" : "") + " applied"
-                                               : "No TungstenOS revocations needed so far")
+                                : (applied > 0 ? applied + " TungstenOS Secure Boot update" + (applied > 1 ? "s" : "") + " applied"
+                                               : "No TungstenOS Secure Boot updates needed so far")
                                   + (refused.length > 0 ? " · " + refused.length + " not for this machine's keys" : "")
                     }
 
