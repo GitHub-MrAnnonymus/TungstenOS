@@ -133,6 +133,11 @@ for dir in "$UPD"/*/; do
         "$dir/update.json" >/dev/null && hit+=("${f#"$ESP"/}")
     done
   elif [ "$kind" = dbx-cert ]; then
+    # Without the certificate nothing could be checked: never revoke blind.
+    if [ ! -s "$dir/cert.pem" ]; then
+      pending=$(jq -c --arg n "$name" '. + [{name: $n, reason: "its certificate (cert.pem) is missing from the image"}]' <<<"$pending")
+      continue
+    fi
     for f in "${BINS[@]}"; do
       sbverify --cert "$dir/cert.pem" "$f" >/dev/null 2>&1 && hit+=("${f#"$ESP"/}")
     done

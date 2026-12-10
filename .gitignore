@@ -4,6 +4,8 @@
 *.pem
 !keys/secureboot/*.crt
 !keys/tpm2-pcr-public-key.pem
+# The certificate of each Secure Boot database update (public; secureboot-update needs it)
+!keys/secureboot/updates/*/cert.pem
 *.p12
 *.pfx
 *.base64
