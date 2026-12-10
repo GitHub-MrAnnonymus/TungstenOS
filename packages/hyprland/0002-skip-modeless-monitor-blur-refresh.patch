@@ -1,0 +1,21 @@
+From e92f32c602e88a0f7bb329ed438a7a8d88447c61 Mon Sep 17 00:00:00 2001
+From: Vaxry <vaxry@vaxry.net>
+Date: Tue, 10 Nov 2026 10:51:07 +0100
+Subject: [PATCH] config/propRefresher: guard bad monitor for blurFB refreshing
+
+Upstream PR #16927 (merged as 1aa477b), without its unit test.
+
+---
+diff --git a/src/config/supplementary/propRefresher/PropRefresher.cpp b/src/config/supplementary/propRefresher/PropRefresher.cpp
+index f199ce71c5d..fa588936e42 100644
+--- a/src/config/supplementary/propRefresher/PropRefresher.cpp
++++ b/src/config/supplementary/propRefresher/PropRefresher.cpp
+@@ -80,7 +80,7 @@ void CPropRefresher::refreshProp(const bool execdAsScheduled) {
+         g_pHyprRenderer->refreshBlurProvider();
+ 
+         for (auto const& m : State::monitorState()->monitors()) {
+-            if (!m)
++            if (!m || m->m_transformedSize.x <= 0 || m->m_transformedSize.y <= 0)
+                 continue;
+ 
+             m->resources()->refreshBlurFB();

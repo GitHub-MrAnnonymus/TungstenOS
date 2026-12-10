@@ -1,8 +1,13 @@
 # Arch Linux's hyprland package (its maintainers and contributors credited below), built
-# here with three changes, until upstream has the first (aquamarine #423):
+# here with four changes, until upstream has the first two (aquamarine #423; Hyprland
+# #16927, merged after 0.57.2: drop the patch once a release includes it):
 # - 0001-keep-max-bpc.patch: the first commit after a previous DRM master does not lower
 #   "max bpc", which made i915 do a full modeset: the panel went dark for about a second
 #   when the login screen and the session started.
+# - 0002-skip-modeless-monitor-blur-refresh.patch: refreshing the blur buffers no longer
+#   allocates one for a monitor still without a mode (0x0). That failed an assertion and
+#   aborted Hyprland when a display appeared during a hotplug, e.g. a dock or the JetKVM
+#   switching its video source.
 # - -ftrivial-auto-var-init=zero: uninitialized stack variables are zeroed. The compositor
 #   parses the Wayland requests of every app, sandboxed Flatpaks too.
 # - Clang control-flow integrity (CFI, trap mode): an indirect or virtual call to anything
@@ -21,7 +26,7 @@
 
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=1.6
+pkgrel=1.7
 pkgdesc='a highly customizable dynamic tiling Wayland compositor'
 arch=(x86_64)
 url="https://github.com/hyprwm/Hyprland"
@@ -85,9 +90,11 @@ provides=(wayland-compositor)
 _archive="Hyprland-$pkgver"
 source=("$_archive.tar.gz::$url/releases/download/v$pkgver/source-v$pkgver.tar.gz"
         0001-keep-max-bpc.patch
+        0002-skip-modeless-monitor-blur-refresh.patch
         cfi-ignorelist.txt)
 sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d'
             '64288e7f269b541f1a8741a4929509501a7a20676246b24a160d5bf977a1cd0c'
+            'c43d718e9899b5fcf815de985d136d419bc9685ed19361ccea9b33246868b047'
             'f703d4dba8205c4cebf1f7f62cde1af2904847502569786df8d7c2492bf7c277')
 
 # Clang CFI:
@@ -109,6 +116,7 @@ prepare() {
 	sed -i -e '/^release:/{n;s/-D/-DCMAKE_SKIP_RPATH=ON -D/}' Makefile
 	sed -i -e '/find_package.glaze/s/7...<8 //' {.,hyprpm,start}/CMakeLists.txt
 	patch -Np1 -i "$srcdir/0001-keep-max-bpc.patch"
+	patch -Np1 -i "$srcdir/0002-skip-modeless-monitor-blur-refresh.patch"
 	if [ -n "${TUNGSTEN_CFI:-}" ]; then
 		sed -i -e '/^add_compile_options(-fno-lto)$/d' CMakeLists.txt
 	fi
