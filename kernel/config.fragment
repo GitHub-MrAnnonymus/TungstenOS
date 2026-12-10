@@ -61,15 +61,17 @@ CONFIG_KMALLOC_PARTITION_TYPED=y
 # CONFIG_KMALLOC_PARTITION_RANDOM is not set
 
 # --- Array bounds checks (UBSAN) ---
-# Clang's -fsanitize=array-bounds on every array index in the kernel. Report-only for
-# now ("UBSAN: array-index-out-of-bounds" in the kernel log): with oops=panic, trap mode
-# would turn any false positive in a driver into a reboot. Once the laptops run without
-# reports, CONFIG_UBSAN_TRAP=y makes an out-of-bounds index stop the access (and adds
-# -fsanitize=local-bounds, which is trap-only). NVIDIA's modules are left out
-# (UBSAN_SANITIZE=n in PKGBUILD). The other UBSAN checks find bugs, they do not harden.
+# Clang's -fsanitize=array-bounds on every array index in the kernel. Trap mode: an
+# out-of-bounds index stops the access instead of reading or writing past the array, and
+# with oops=panic the machine reboots. Trap mode also adds -fsanitize=local-bounds.
+# Report-only from 2026-12-04 until cerberus had run clean in normal use (Wi-Fi,
+# Bluetooth, audio, suspend, USB, external display); for a suspected false positive, the
+# report-only build is the place to look ("UBSAN: array-index-out-of-bounds" in the
+# kernel log). NVIDIA's modules are left out (UBSAN_SANITIZE=n in PKGBUILD). The other
+# UBSAN checks find bugs, they do not harden.
 CONFIG_UBSAN=y
 CONFIG_UBSAN_BOUNDS=y
-# CONFIG_UBSAN_TRAP is not set
+CONFIG_UBSAN_TRAP=y
 # CONFIG_UBSAN_SHIFT is not set
 # CONFIG_UBSAN_DIV_ZERO is not set
 # CONFIG_UBSAN_UNREACHABLE is not set
