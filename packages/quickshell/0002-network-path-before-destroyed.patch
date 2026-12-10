@@ -1,0 +1,30 @@
+diff --git a/src/network/nm/network.cpp b/src/network/nm/network.cpp
+index 30c60cd..ad2fb77 100644
+--- a/src/network/nm/network.cpp
++++ b/src/network/nm/network.cpp
+@@ -70,8 +70,10 @@ void NMNetwork::addSettings(NMSettings* settings) {
+ 	if (this->mSettings.contains(settings->path())) return;
+ 	this->mSettings.insert(settings->path(), settings);
+ 
+-	auto onDestroyed = [this, settings]() {
+-		if (this->mSettings.take(settings->path())) {
++	// The path is read now: when `destroyed` is emitted, the NMSettings part of the object
++	// has already been destroyed.
++	auto onDestroyed = [this, settings, path = settings->path()]() {
++		if (this->mSettings.take(path)) {
+ 			this->updateReferenceSettings();
+ 			if (this->mSettings.isEmpty()) this->bKnown = false;
+ 			// Deletes `this`
+@@ -239,8 +241,10 @@ void NMWirelessNetwork::updateReferenceAp() {
+ void NMWirelessNetwork::addAccessPoint(NMAccessPoint* ap) {
+ 	if (this->mAccessPoints.contains(ap->path())) return;
+ 	this->mAccessPoints.insert(ap->path(), ap);
+-	auto onDestroyed = [this, ap]() {
+-		if (this->mAccessPoints.take(ap->path())) {
++	// The path is read now: when `destroyed` is emitted, the NMAccessPoint part of the object
++	// has already been destroyed.
++	auto onDestroyed = [this, ap, path = ap->path()]() {
++		if (this->mAccessPoints.take(path)) {
+ 			this->updateReferenceAp();
+ 			// Deletes `this`
+ 			emit this->apRemoved(ap);
