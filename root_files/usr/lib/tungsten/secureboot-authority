@@ -1,0 +1,125 @@
+#!/usr/bin/python3 -I
+"""Predicts the Secure Boot authority records (PCR 7) for EFI binaries.
+
+When the firmware starts a signed binary, it records in PCR 7 which db entry allowed it
+(an EV_EFI_VARIABLE_AUTHORITY event: the db entry's owner GUID and certificate). pcrlock
+only knows the authorities of the current boot, so a binary signed with another key (after
+a db key rotation) would change PCR 7 unpredicted. This prints the records such binaries
+will produce, for pcrlock-predict.
+
+Usage: secureboot-authority FILE.efi...
+Prints one JSON object per line for each db entry with the same owner as an entry that
+signed one of the files (TungstenOS's own keys, old and new):
+  {"subject": "...", "signs": true, "digests": [{"hashAlg": "sha256", "digest": "..."}, ...]}
+"signs" says whether it signed one of the files. Files that are unsigned, or signed with a
+certificate that is not in db, are skipped.
+"""
+
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import uuid
+
+DB_VARIABLE = "/sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+IMAGE_SECURITY_DATABASE_GUID = uuid.UUID("d719b2cb-3d3a-4596-a3bc-dad00e67656f")
+X509_SIGNATURE_TYPE = uuid.UUID("a5c059a1-94e4-4aa7-87b5-ab155c2bf072")
+HASH_ALGORITHMS = ["sha1", "sha256", "sha384", "sha512"]
+
+
+def read_db_entries():
+    """The X.509 entries in db, as (owner GUID bytes, certificate DER) pairs."""
+    with open(DB_VARIABLE, "rb") as f:
+        data = f.read()[4:]  # efivarfs puts the variable's attributes first
+
+    entries = []
+    offset = 0
+    while offset + 28 <= len(data):
+        list_type = uuid.UUID(bytes_le=data[offset:offset + 16])
+        list_size, header_size, signature_size = struct.unpack_from("<III", data, offset + 16)
+        if list_size == 0:
+            break
+        if list_type == X509_SIGNATURE_TYPE:
+            first = offset + 28 + header_size
+            for start in range(first, offset + list_size, signature_size):
+                owner = data[start:start + 16]
+                certificate = data[start + 16:start + signature_size]
+                entries.append((owner, certificate))
+        offset += list_size
+    return entries
+
+
+def signing_certificates(efi_file):
+    """The certificates embedded in a binary's Authenticode signature, as DER."""
+    with tempfile.TemporaryDirectory() as directory:
+        signature_file = os.path.join(directory, "signature.p7")
+        subprocess.run(["sbattach", "--detach", signature_file, efi_file],
+                       capture_output=True, check=False)
+        if not os.path.exists(signature_file):
+            return []  # unsigned
+        with open(signature_file, "rb") as f:
+            signature = f.read()
+    pem = subprocess.run(
+        ["openssl", "pkcs7", "-inform", "der", "-print_certs"],
+        input=signature, capture_output=True, check=False).stdout.decode()
+
+    certificates = []
+    for block in pem.split("-----END CERTIFICATE-----"):
+        if "-----BEGIN CERTIFICATE-----" not in block:
+            continue
+        one_pem = block[block.index("-----BEGIN CERTIFICATE-----"):] + "-----END CERTIFICATE-----\n"
+        der = subprocess.run(
+            ["openssl", "x509", "-outform", "der"],
+            input=one_pem.encode(), capture_output=True, check=True).stdout
+        certificates.append(der)
+    return certificates
+
+
+def subject_of(certificate):
+    result = subprocess.run(
+        ["openssl", "x509", "-inform", "der", "-noout", "-subject", "-nameopt", "RFC2253"],
+        input=certificate, capture_output=True, check=False)
+    return result.stdout.decode().strip().removeprefix("subject=")
+
+
+def authority_event(owner, certificate):
+    """The UEFI_VARIABLE_DATA the firmware measures for a db entry."""
+    name = "db".encode("utf-16-le")
+    signature_data = owner + certificate
+    return (IMAGE_SECURITY_DATABASE_GUID.bytes_le
+            + struct.pack("<QQ", len("db"), len(signature_data))
+            + name
+            + signature_data)
+
+
+def main():
+    db_entries = read_db_entries()
+
+    # The db entries that signed the files, and their owners.
+    signing = set()
+    owners = set()
+    for efi_file in sys.argv[1:]:
+        for certificate in signing_certificates(efi_file):
+            for owner, db_certificate in db_entries:
+                if db_certificate == certificate:
+                    signing.add(certificate)
+                    owners.add(owner)
+
+    printed = set()
+    for owner, certificate in db_entries:
+        if owner not in owners or certificate in printed:
+            continue
+        printed.add(certificate)
+        event = authority_event(owner, certificate)
+        digests = [{"hashAlg": algorithm, "digest": hashlib.new(algorithm, event).hexdigest()}
+                   for algorithm in HASH_ALGORITHMS]
+        print(json.dumps({"subject": subject_of(certificate),
+                          "signs": certificate in signing,
+                          "digests": digests}))
+
+
+if __name__ == "__main__":
+    main()

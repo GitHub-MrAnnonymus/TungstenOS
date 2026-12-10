@@ -2,6 +2,8 @@
 Description=Predict PCRs for installed bootloader and UKIs (pcrlock)
 DefaultDependencies=no
 After=systemd-boot-update.service systemd-tpm2-setup.service var.mount
+# Reads the Secure Boot authorities of this boot, which that unit writes.
+After=systemd-pcrlock-secureboot-authority.service
 Before=systemd-pcrlock-make-policy.service shutdown.target
 Conflicts=shutdown.target
 ConditionSecurity=measured-uki

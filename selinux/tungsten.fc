@@ -68,6 +68,7 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 /usr/lib/tungsten/sq(/.*)?				gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/provenance			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/rollback			--	gen_context(system_u:object_r:bin_t)
+/usr/lib/tungsten/secureboot-authority	--	gen_context(system_u:object_r:bin_t)
 /usr/lib/glycin-loaders(/.*)?				gen_context(system_u:object_r:bin_t)
 # The global override is configuration written by tmpfiles, not a program.
 /var/lib/flatpak/overrides(/.*)?			gen_context(system_u:object_r:var_lib_t)

@@ -112,6 +112,76 @@ else
   mkdir -p "$D" && echo "$fp" > "$STAMP"
 fi
 
+# --- Secure Boot authorities (PCR 7) ---
+# pcrlock records which db entries allowed this boot's binaries (620-secureboot-authority,
+# made at every boot from the event log). After a db key rotation the next boots use
+# another entry, which would lock the disk. secureboot-authority lists TungstenOS's own db
+# entries (old and new keys) and which of them sign a boot loader or UKI here.
+# The firmware records each entry once, in the order first used: this boot's other entries
+# (firmware, option ROMs), then the boot loader's key, then the UKI's key if it differs.
+# One variant per pair of signing keys covers every boot loader and UKI combination; with
+# two keys during a rotation that is four, with one key just this boot's list.
+predict_secureboot_authorities() {
+  local dir=$D/620-secureboot-authority.pcrlock.d
+  local generated=$dir/generated.pcrlock
+  rm -f "$dir"/tungsten-*.pcrlock
+  if [ ! -s "$generated" ]; then
+    return
+  fi
+
+  local binaries=()
+  local file
+  for file in "$ESP"/EFI/systemd/systemd-bootx64.efi "$ESP"/EFI/BOOT/BOOTX64.EFI \
+              /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed "$ESP"/EFI/Linux/tungsten*.efi; do
+    if [ -f "$file" ]; then
+      binaries+=("$file")
+    fi
+  done
+
+  local own_entries
+  own_entries=$(/usr/lib/tungsten/secureboot-authority "${binaries[@]}" | jq -sc '.')
+
+  # The hash algorithms pcrlock recorded, so the new records have the same ones.
+  local algorithms
+  algorithms=$(jq -c '[.records[].digests[].hashAlg] | unique' "$generated")
+
+  # The keys that sign something here, as pcrlock records.
+  local signing_records
+  signing_records=$(jq -c --argjson algorithms "$algorithms" '
+      [.[] | select(.signs)
+           | {pcr: 7, digests: [.digests[] | select(.hashAlg as $a | $algorithms | index($a))]}]' \
+      <<<"$own_entries")
+  local count
+  count=$(jq length <<<"$signing_records")
+  if [ "$count" -eq 0 ]; then
+    return
+  fi
+
+  # This boot's records that are not TungstenOS keys.
+  local foreign_records
+  foreign_records=$(jq -c --argjson own "$own_entries" '
+      [$own[].digests[] | select(.hashAlg == "sha256") | .digest] as $own_digests
+      | [.records[] | select(([.digests[] | select(.hashAlg == "sha256") | .digest][0]) as $d
+                             | $own_digests | index($d) | not)]' "$generated")
+
+  local this_boot
+  this_boot=$(jq -c '{records: .records}' "$generated")
+  local loader uki variant
+  for ((loader = 0; loader < count; loader++)); do
+    for ((uki = 0; uki < count; uki++)); do
+      variant=$(jq -nc --argjson foreign "$foreign_records" --argjson keys "$signing_records" \
+        --argjson loader "$loader" --argjson uki "$uki" '
+          if $loader == $uki then {records: ($foreign + [$keys[$loader]])}
+          else {records: ($foreign + [$keys[$loader], $keys[$uki]])} end')
+      if [ "$variant" != "$this_boot" ]; then
+        echo "$variant" > "$dir/tungsten-$loader-$uki.pcrlock"
+      fi
+    done
+  done
+}
+shopt -s nullglob
+predict_secureboot_authorities
+
 if [ "${1:-}" = --make-policy ] && [ -e "$POLICY" ]; then
   "$PCRLOCK" make-policy --pcr="$PCRS" --policy="$POLICY"
 fi

@@ -97,7 +97,11 @@ predict_next_boot() {
   fi
   if [ "${changed:-0}" = 1 ] || [ "$bootloader_replaced" = 1 ]; then
     systemctl restart systemd-pcrlock-secureboot-policy.service
-    /usr/local/lib/tungsten/pcrlock-predict --make-policy
+    # The update itself is done either way: if the policy can't be renewed, the next boot
+    # asks for the recovery key once and tungsten-tpm-enroll sets it up again.
+    if ! /usr/local/lib/tungsten/pcrlock-predict --make-policy; then
+      echo "warning: could not renew the TPM policy; the next boot may ask for the recovery key" >&2
+    fi
   fi
 }
 
