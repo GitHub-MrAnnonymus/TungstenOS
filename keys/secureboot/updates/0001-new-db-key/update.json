@@ -1,0 +1,13 @@
+{
+  "name": "new-db-key",
+  "var": "db",
+  "kind": "db-cert",
+  "created": "2026-12-10T01:01:05+00:00",
+  "entries": [
+    {
+      "type": "x509",
+      "sha256": "3565d96bae75969ffbceba93c330102b961fb61f62581a894439d099e9cdb2fc",
+      "subject": "CN=TungstenOS DB v2"
+    }
+  ]
+}
