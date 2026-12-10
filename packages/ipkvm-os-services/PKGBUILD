@@ -19,8 +19,8 @@
 # extension build sets (components/ipkvm/capabilities: a package cannot carry it there).
 
 pkgname=ipkvm-os-services
-pkgver=0.4.6
-pkgrel=2
+pkgver=0.4.7
+pkgrel=1
 _drmtap_commit=5da68a3a368db569716d0d0f11cefacbb11b2290
 pkgdesc='Screen, clipboard and file transfer for an attached IP-KVM (JetKVM Mini)'
 arch=(x86_64)
@@ -48,7 +48,7 @@ source=("os-services-$pkgver.tar.gz::https://codeload.github.com/jetkvm/os-servi
         0004-helper-seccomp-hardened-malloc.patch
         ipkvm-os-services.service
         ipkvm-os-services.sysusers)
-sha256sums=('eb5435cf0e3f72e9b9e80bb64395b3b22a59104935f9b583b21299890342f8b9'
+sha256sums=('e82b36446582e1b0c67d1a0aaff7fd0f334a6d9c0f414a4971a59cc8209d6458'
             '42a42b136dd863c591844d0ba09e1a8564191de5a61f172fb20ef8e631476b40'
             '29ab38a711ada9f96b2c11472b1edadd97ea68a8e5387ea31028e0045bd188cb'
             '9232a8c8d6c1e79c18eba9ee3b2f9af25bf13316327c470098184406a089d801'
