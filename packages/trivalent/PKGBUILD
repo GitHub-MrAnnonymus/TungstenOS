@@ -3,7 +3,7 @@
 
 pkgname=trivalent
 pkgver=159.0.8154.58
-_rpmrel=449201
+_rpmrel=449237
 pkgrel=1
 pkgdesc='Hardened Chromium for desktop Linux by secureblue (repackaged RPM)'
 arch=(x86_64)
@@ -19,7 +19,7 @@ optdepends=('pipewire: WebRTC screen sharing under Wayland')
 options=(!strip !debug)
 source=("https://repo.secureblue.dev/Packages/trivalent-${pkgver}-${_rpmrel}.x86_64.rpm")
 noextract=("trivalent-${pkgver}-${_rpmrel}.x86_64.rpm")
-sha256sums=('a724262c2d2be6a0389419bf336a4f5e7c58de69a933c76d949ae9229f6cbe1a')
+sha256sums=('fd59332cc294009ff60d30d5a78491934e44445e7ff6aa636b16d6d9604128f1')
 
 prepare() {
   rm -rf root && mkdir root
