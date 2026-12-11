@@ -51,10 +51,15 @@ cmp -s "$lib/include/drmtap.h" "$src/src/video/kms/native/drmtap.h" ||
 # The terminal must stay unreachable: 0001 forces it off where sessions start.
 grep -q 'shell = false' "$src/src/services/terminal.rs" 2>/dev/null ||
   problems+=("src/services/terminal.rs no longer has 0001's 'shell = false': check that the terminal is still off")
+# The accessibility service (0.4.7) lets the KVM read window titles and the text of the
+# focused window's controls. On Linux upstream starts it only on X11, so it never runs on
+# Hyprland. If that changes, decide whether to patch it out like the terminal.
+grep -q 'WAYLAND_DISPLAY' "$src/src/services/accessibility/linux.rs" 2>/dev/null ||
+  problems+=("src/services/accessibility/linux.rs no longer checks WAYLAND_DISPLAY: the accessibility service may now run on Wayland")
 
-# Changed files to read first: the terminal, updates pushed from the KVM, approval, the
-# helper and its installation, the USB rule, the unit.
-watch='^(src/services/terminal|src/supervisor/|src/approval|src/usb_access|packaging/|build\.rs|Cargo\.toml)'
+# Changed files to read first: the terminal, the accessibility service, updates pushed
+# from the KVM, approval, the helper and its installation, the USB rule, the unit.
+watch='^(src/services/terminal|src/services/accessibility|src/supervisor/|src/approval|src/usb_access|packaging/|build\.rs|Cargo\.toml|SECURITY\.md)'
 if compare=$(curl -fsSL "${auth[@]}" "$API/compare/v$cur...$tag" 2>/dev/null); then
   changed=$(jq -r '.files[]?.filename' <<<"$compare" | grep -E "$watch" || true)
 else
@@ -86,7 +91,7 @@ EOF
   fi
   for x in "${problems[@]}"; do echo "- $x"; done
   if [ -n "$changed" ]; then
-    echo "Read these first (terminal, KVM updates, approval, helper, packaging):"
+    echo "Read these first (terminal, accessibility, KVM updates, approval, helper, packaging, security notes):"
     sed 's/^/  /' <<<"$changed"
   fi
   echo "Untested until the misc build: run the cfi-trial workflow with package=ipkvm-os-services, then video, clipboard and the approval dialog on cerberus."

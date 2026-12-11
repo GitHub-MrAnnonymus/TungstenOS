@@ -78,7 +78,10 @@ prepare() {
 }
 
 build() {
-	# libdrmtap's EGL detiling is not used: the service imports the scanout dma-buf itself.
+	# Without libdrmtap's EGL detiling: the video stream imports the scanout dma-buf itself.
+	# Upstream enables it since 0.4.7 for the KVM's still images (video.snapshot); here they
+	# get no picture on a tiled scanout (Intel, AMD, NVIDIA), and the service, an enforcing
+	# SELinux domain, loads no EGL.
 	# The helper only with its confinement (seccomp, libcap).
 	arch-meson "libdrmtap-$_drmtap_commit" drmtap-build -Degl=disabled -Dhelper=enabled
 	meson compile -C drmtap-build
