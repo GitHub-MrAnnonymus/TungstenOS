@@ -10,7 +10,7 @@
   "springBounce": 0,
   "motionEffect": 2,
   "blurEnabled": true,
-  "wallpaperFillMode": "Stretch",
+  "wallpaperFillMode": "Fill",
   "controlCenterShowMicPercent": true,
   "controlCenterWidgets": [
     {
