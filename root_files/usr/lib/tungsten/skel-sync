@@ -31,6 +31,8 @@ EXCLUDE=(
   # Written by the shell (the color scheme path with the real home; the default has $USER)
   # and by VSCodium (per-user values).
   .config/qtengine/config.json .vscode-oss/argv.json
+  # The shell's session state: the default only sets the first wallpaper of a new account.
+  .local/state/dms/session.json
 )
 excluded() {
   local p
