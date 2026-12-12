@@ -58,16 +58,29 @@ for id in "${!MAP_U[@]}"; do echo "System IDs: uid $id -> ${MAP_U[$id]}"; done
 for id in "${!MAP_G[@]}"; do echo "System IDs: gid $id -> ${MAP_G[$id]}"; done
 
 # Ownership first (one pass over the files that have a changed ID), then the databases.
+# The files are listed per new owner, and each list is changed with as few chown runs as
+# possible: one chown per file took most of a minute.
 expr=()
 for id in "${!MAP_U[@]}"; do expr+=(-o -uid "$id"); done
 for id in "${!MAP_G[@]}"; do expr+=(-o -gid "$id"); done
+lists=$(mktemp -d)
+declare -A LIST=()   # new owner ("uid:gid") -> file with its paths, NUL-separated
 n=0
 while IFS= read -r -d '' rec; do
   u=${rec%% *}; rest=${rec#* }; g=${rest%% *}; p=${rest#* }
-  chown -h "${MAP_U[$u]:-$u}:${MAP_G[$g]:-$g}" "$p"; n=$((n + 1))
+  owner="${MAP_U[$u]:-$u}:${MAP_G[$g]:-$g}"
+  if [ -z "${LIST[$owner]:-}" ]; then
+    LIST[$owner]=$lists/${owner/:/-}
+  fi
+  printf '%s\0' "$p" >> "${LIST[$owner]}"
+  n=$((n + 1))
 done < <(find "$ROOT" -xdev \( -path "$ROOT/proc" -o -path "$ROOT/sys" -o -path "$ROOT/dev" \
            -o -path "$ROOT/run" -o -path "$ROOT/tmp" \) -prune -o \( "${expr[@]:1}" \) -printf '%U %G %p\0')
-echo "System IDs: $n files re-owned"
+for owner in "${!LIST[@]}"; do
+  xargs -0 chown -h "$owner" < "${LIST[$owner]}"
+done
+rm -r -- "${lists:?}"
+echo "System IDs: $n files re-owned (${#LIST[@]} owners)"
 
 map_file() {  # map_file <file> <awk program>; keeps mode and SELinux label (cat into it)
   local tmp; tmp=$(mktemp)
