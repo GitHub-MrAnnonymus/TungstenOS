@@ -78,6 +78,7 @@ run aquamarine      scripts/update/aquamarine.sh
 run hyprland        scripts/update/hyprland.sh
 run oo7             scripts/update/oo7.sh
 run ipkvm-os-services scripts/update/ipkvm-os-services.sh
+run zstd            scripts/update/zstd.sh
 run qt-rebuild      scripts/update/qt-rebuild.sh
 run soname-rebuild  scripts/update/soname-rebuild.sh
 push_branch
@@ -89,7 +90,7 @@ changed=$(git diff --name-only "$START" HEAD)
 groups=()
 grep -qE '^kernel/(PKGBUILD|config\.(base|fragment|slim)|patches/|patch-overrides/)' <<<"$changed" && groups+=(kernel)
 grep -qE '^packages/(build-selinux\.sh|refpolicy-user-exec-content\.sh|archlinuxhardened\.asc|erofs-utils-selinux/)' <<<"$changed" && groups+=(selinux)
-grep -qE '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|quickshell|no_rlimit_as|qtengine|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|oo7|ipkvm-os-services)/' <<<"$changed" && groups+=(misc)
+grep -qE '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|quickshell|no_rlimit_as|qtengine|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|oo7|ipkvm-os-services|zstd)/' <<<"$changed" && groups+=(misc)
 echo "groups=${groups[*]}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
 if [ ${#failed[@]} -gt 0 ]; then

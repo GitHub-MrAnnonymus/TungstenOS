@@ -152,6 +152,10 @@ pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungst
 # so every handover between login screen and session power-cycled the panel (packages/aquamarine).
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten aquamarine .*\[installed' >/dev/null \
   || { echo "aquamarine is not the patched [tungsten] build; update packages/aquamarine" >&2; exit 1; }
+# And zstd: Arch's libzstd lacks the shadow stack marking, so programs that load it late
+# (Mesa in xdg-desktop-portal-hyprland: screen capture) fail (packages/zstd).
+pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten zstd .*\[installed' >/dev/null \
+  || { echo "zstd is not the patched [tungsten] build; update packages/zstd" >&2; exit 1; }
 
 # --- Configuration ---
 phase "Configuration"

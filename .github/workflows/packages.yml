@@ -61,7 +61,7 @@ jobs:
           # build.yml (PACKAGE_INPUTS) skips the image build for the same paths: keep them in step.
           has '^kernel/(PKGBUILD|config\.(base|fragment|slim)|patches/|patch-overrides/)' && kernel=true
           has '^packages/(build-selinux\.sh|refpolicy-user-exec-content\.sh|archlinuxhardened\.asc|erofs-utils-selinux/)' && selinux=true
-          has '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|quickshell|no_rlimit_as|qtengine|ttf-manrope|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|oo7|ipkvm-os-services)/' && misc=true
+          has '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|quickshell|no_rlimit_as|qtengine|ttf-manrope|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|oo7|ipkvm-os-services|zstd)/' && misc=true
           groups="${{ github.event_name == 'workflow_dispatch' && inputs.groups || '' }}"
           if [ -n "$groups" ]; then
             # Explicit groups (from the Update workflow or a manual run) replace change detection.
@@ -193,7 +193,7 @@ jobs:
           # catches up on a package whose earlier build failed.
           gh release view packages --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' > /tmp/published || : > /tmp/published
           order=(trivalent hardened_malloc greetd-dms-greeter usbguard-notifier quickshell no_rlimit_as
-                 qtengine ttf-manrope gvisor visorbox oh-my-posh fzf-tab dux-files dux-search aquamarine hyprland oo7 ipkvm-os-services)
+                 qtengine ttf-manrope gvisor visorbox oh-my-posh fzf-tab dux-files dux-search aquamarine hyprland oo7 ipkvm-os-services zstd)
           build=()
           for d in "${order[@]}"; do
             missing=0
@@ -212,6 +212,7 @@ jobs:
             [ -n "$d" ] || continue
             case $d in
               usbguard-notifier) gpg --batch --import packages/usbguard-notifier/*.asc ;;
+              zstd) gpg --batch --import packages/zstd/keys/pgp/*.asc ;;
               visorbox)
                 # visorbox depends on gvisor: this run's build, or the published package.
                 if ls packages/gvisor/*.pkg.tar.zst >/dev/null 2>&1; then
@@ -248,6 +249,7 @@ jobs:
             packages/hyprland/*.pkg.tar.zst
             packages/oo7/*.pkg.tar.zst
             packages/ipkvm-os-services/*.pkg.tar.zst
+            packages/zstd/*.pkg.tar.zst
 
   publish:
     needs: [plan, kernel, selinux, misc]
