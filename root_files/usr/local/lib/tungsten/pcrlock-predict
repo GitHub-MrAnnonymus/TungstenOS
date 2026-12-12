@@ -179,7 +179,21 @@ predict_secureboot_authorities() {
     done
   done
 }
+# secureboot-update keeps the Secure Boot policy of the boot that changed the database
+# (tungsten-boot-<boot id>.pcrlock), for that boot only: on any later boot it is stale.
+remove_earlier_boots_policies() {
+  local this_boot
+  this_boot=$(cat /proc/sys/kernel/random/boot_id)
+  local record
+  for record in "$D"/240-secureboot-policy.pcrlock.d/tungsten-boot-*.pcrlock; do
+    if [ "$record" != "$D/240-secureboot-policy.pcrlock.d/tungsten-boot-$this_boot.pcrlock" ]; then
+      rm -f "$record"
+    fi
+  done
+}
+
 shopt -s nullglob
+remove_earlier_boots_policies
 predict_secureboot_authorities
 
 if [ "${1:-}" = --make-policy ] && [ -e "$POLICY" ]; then

@@ -91,18 +91,54 @@ fi
 # The next boot measures the new database into PCR 7 (and a replaced systemd-boot into
 # PCR 4): predict it, so the disk keeps unlocking from the TPM (only where a pcrlock
 # policy exists).
+#
+# pcrlock checks the policy against this boot's measurements too, and this boot measured
+# the database from before the update: with only the new one predicted, it would leave
+# PCR 7 out of the policy until the next boot. So this boot's record stays as a second
+# variant, named after the boot; pcrlock-predict removes it on the next boot.
+POLICY_RECORDS=/var/lib/pcrlock.d/240-secureboot-policy.pcrlock.d
+THIS_BOOT_POLICY=$POLICY_RECORDS/tungsten-boot-$(cat /proc/sys/kernel/random/boot_id).pcrlock
+
+keep_this_boots_policy() {
+  # Only the first update of a boot: later ones would copy an already updated record.
+  if [ -e "$THIS_BOOT_POLICY" ] || [ ! -s "$POLICY_RECORDS/generated.pcrlock" ]; then
+    return
+  fi
+  cp "$POLICY_RECORDS/generated.pcrlock" "$THIS_BOOT_POLICY"
+}
+
+# A copy equal to the new record would only use up one of the 8 alternatives per PCR.
+drop_unneeded_copy() {
+  if [ -e "$THIS_BOOT_POLICY" ] && cmp -s "$THIS_BOOT_POLICY" "$POLICY_RECORDS/generated.pcrlock"; then
+    rm -f "$THIS_BOOT_POLICY"
+  fi
+}
+
 predict_next_boot() {
   if [ ! -e /var/lib/systemd/pcrlock.json ]; then
     return
   fi
-  if [ "${changed:-0}" = 1 ] || [ "$bootloader_replaced" = 1 ]; then
-    systemctl restart systemd-pcrlock-secureboot-policy.service
-    # The update itself is done either way: if the policy can't be renewed, the next boot
-    # asks for the recovery key once and tungsten-tpm-enroll sets it up again.
-    if ! /usr/local/lib/tungsten/pcrlock-predict --make-policy; then
-      echo "warning: could not renew the TPM policy; the next boot may ask for the recovery key" >&2
+  if [ "${changed:-0}" != 1 ] && [ "$bootloader_replaced" != 1 ]; then
+    return
+  fi
+  keep_this_boots_policy
+  systemctl restart systemd-pcrlock-secureboot-policy.service
+  drop_unneeded_copy
+  if /usr/local/lib/tungsten/pcrlock-predict --make-policy; then
+    return
+  fi
+  # Too many alternatives (e.g. during a key rotation): without the copy, PCR 7 is only
+  # left out until the next boot.
+  if [ -e "$THIS_BOOT_POLICY" ]; then
+    echo "warning: the TPM policy can't also cover this boot; PCR 7 is left out until the next boot" >&2
+    rm -f "$THIS_BOOT_POLICY"
+    if /usr/local/lib/tungsten/pcrlock-predict --make-policy; then
+      return
     fi
   fi
+  # The update itself is done either way: if the policy can't be renewed, the next boot
+  # asks for the recovery key once and tungsten-tpm-enroll sets it up again.
+  echo "warning: could not renew the TPM policy; the next boot may ask for the recovery key" >&2
 }
 
 # --- Database updates ---
