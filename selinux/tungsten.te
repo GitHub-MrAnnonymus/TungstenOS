@@ -535,8 +535,9 @@ allow systemd_tmpfiles_t security_t:file { getattr setattr };
 allow systemd_tmpfiles_t user_home_t:dir { add_name getattr open read search setattr write };
 allow systemd_tmpfiles_t user_home_t:file { create getattr open setattr write };
 # The greeter's cache (/var/cache/dms-greeter, user_home_t) holds links (the theme files,
-# fontconfig's cache): "Z" in tungsten-greeter.conf walks them and fixes their owner.
-allow systemd_tmpfiles_t user_home_t:lnk_file { getattr relabelfrom relabelto setattr };
+# fontconfig's cache): "Z" in tungsten-greeter.conf walks them and fixes their owner, and
+# "L" creates the default wallpaper's session.json link (and reads it on later boots).
+allow systemd_tmpfiles_t user_home_t:lnk_file { create getattr read relabelfrom relabelto setattr };
 dontaudit systemd_tmpfiles_t dosfs_t:dir setattr;
 optional_policy(`
 	gen_require(`
@@ -2003,6 +2004,9 @@ allow { tungsten_flatpak_t chromium_t } pipewire_t:unix_stream_socket connectto;
 allow pipewire_t { tungsten_flatpak_t chromium_t }:fd use;
 allow pipewire_t { tungsten_flatpak_t chromium_t }:unix_stream_socket { getattr read write };
 allow pipewire_t { tungsten_flatpak_tmpfs_t chromium_tmpfs_t }:file { getattr map read write };
+# Screen capture: xdg-desktop-portal-hyprland (user_t) shares frames in shared memory
+# (/dev/shm/xdph-shm-*) when it does not use GPU buffers.
+allow pipewire_t user_tmpfs_t:file { getattr map read write };
 
 # Flatpak adds /var/lib/flatpak/exports/share to XDG_DATA_DIRS; WirePlumber searches it for
 # its own data files, which are not there.
