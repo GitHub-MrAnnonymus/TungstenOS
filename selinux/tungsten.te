@@ -1122,6 +1122,9 @@ allow tungsten_flatpak_t user_tmp_t:sock_file { create getattr read setattr unli
 allow tungsten_flatpak_t user_tmp_t:lnk_file { create getattr read rename setattr unlink };
 allow tungsten_flatpak_t { user_tmp_t user_tmpfs_t user_home_t }:fifo_file { create getattr open read setattr unlink write };	# Steam's srt-logger, ~/.steam/steam.pipe
 allow tungsten_flatpak_t user_t:unix_stream_socket { connectto getattr read write };
+# Screen capture: xdg-desktop-portal opens the PipeWire connection and hands the socket to
+# the app, whose PipeWire client reads its options (refused: "connection error", OBS black).
+allow tungsten_flatpak_t user_t:unix_stream_socket getopt;
 allow tungsten_flatpak_t user_t:fd use;
 allow tungsten_flatpak_t user_tmpfs_t:file { getattr map read write };
 # Apps allowed the host /var/tmp (Bazaar: filesystems=/var/tmp) get the label the
