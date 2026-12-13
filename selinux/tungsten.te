@@ -843,7 +843,9 @@ dontaudit systemd_machine_id_setup_t tty_device_t:chr_file { read write };
 # marked, and refuses a later dlopen() of an unmarked library unless
 # GLIBC_TUNABLES=glibc.cpu.x86_shstk=permissive (system.conf) applies. Domain transitions
 # set AT_SECURE, which makes glibc ignore GLIBC_TUNABLES; systemd-modules-load and udev
-# dlopen() libkmod, which needs the unmarked libzstd. Let PID 1's environment through.
+# dlopen() libkmod and other libraries. libkmod's are all marked now (zstd is the
+# [tungsten] build), but a newly unmarked one should not stop module loading at boot:
+# let PID 1's environment through.
 gen_require(`
 	type udev_t, systemd_modules_load_t;
 ')
