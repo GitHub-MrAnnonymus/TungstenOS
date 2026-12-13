@@ -176,3 +176,7 @@ require("dms.binds")
 require("dms.binds-user")
 require("dms.windowrules")
 
+
+-- TungstenOS: no "Hyprland was updated" or support-us window after updates; the image
+-- updates Hyprland, so the user can do nothing about it.
+hl.config({ ecosystem = { no_update_news = true, no_donation_nag = true } })

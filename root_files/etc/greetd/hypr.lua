@@ -12,8 +12,11 @@ hl.config({
         background_color = 0xff000000
     },
     -- The login screen needs no screen capture, cursor tracking or plugins: deny them.
+    -- No update news or support-us window after an image update either.
     ecosystem = {
-        enforce_permissions = true
+        enforce_permissions = true,
+        no_update_news = true,
+        no_donation_nag = true
     }
 })
 hl.permission({ binary = ".*", type = "screencopy", mode = "deny" })
