@@ -1650,6 +1650,11 @@ optional_policy(`
 	# before handing it to the runtime; gVisor (below) mounts and serves it.
 	allow podman_user_t tungsten_project_t:dir { getattr open read search };
 	userdom_search_user_home_dirs(podman_user_t)
+	# podman build reads its build context (the Containerfile and what COPY takes) from a
+	# project directory; the generic home stays out of reach. The containers that RUN
+	# steps start are gVisor sandboxes as above.
+	allow podman_user_t tungsten_project_t:file { getattr open read ioctl lock };
+	allow podman_user_t tungsten_project_t:lnk_file { getattr read };
 ')
 
 ########################################
