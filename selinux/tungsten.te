@@ -925,6 +925,15 @@ gen_require(`
 ')
 dev_rw_dri(user_bubblewrap_t)
 allow user_bubblewrap_t dma_device_t:chr_file { getattr ioctl map open read write };
+# The same option binds /dev/kfd (AMD compute, created by amdgpu) and /dev/nvidia*, both
+# xserver_misc_device_t. bwrap only needs to stat a node to bind it; without that, every
+# such app fails to start on a machine with an AMD GPU ("Can't get type of source
+# /dev/kfd"). Opening them stays denied: apps render through /dev/dri, so this keeps
+# ROCm compute out; NVIDIA's userspace driver needs its own rule (open, ioctl, map).
+gen_require(`
+	type xserver_misc_device_t;
+')
+allow user_bubblewrap_t xserver_misc_device_t:chr_file getattr;
 
 # systemd-pcrlock make-policy also writes the policy as a credential to the ESP
 # (loader/credentials/pcrlock.<token>.cred), which the initrd uses to unlock the root
