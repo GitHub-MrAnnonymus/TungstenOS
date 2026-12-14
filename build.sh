@@ -844,7 +844,7 @@ CMDLINE=(
   # LSMs and lockdown
   lsm=landlock,lockdown,yama,integrity,selinux,bpf,ipe ipe.enforce=1
   lockdown=confidentiality module.sig_enforce=1 bdev_allow_write_mounted=0
-  proc_mem.force_override=ptrace
+  proc_mem.force_override=never
   # Memory
   slab_nomerge slab_debug=FZ init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1
   randomize_kstack_offset=on hash_pointers=always vsyscall=none vdso32=0

@@ -52,6 +52,18 @@ CONFIG_KSTACK_ERASE=y
 # line; this covers a command line without it, such as an add-on or a hand-edited entry).
 # With oops=panic, so boot counting can fall back instead of a machine that hangs.
 CONFIG_PANIC_TIMEOUT=-1
+# Modules can only be loaded as built (modprobe -f would skip the version check) and never
+# pulled out while in use (rmmod -f). Nothing here needs either.
+# CONFIG_MODULE_FORCE_LOAD is not set
+# CONFIG_MODULE_FORCE_UNLOAD is not set
+# Checks every user page table change against the page's use, so a corrupted entry (a
+# common step in kernel exploits) stops with a BUG instead of mapping the wrong memory.
+CONFIG_PAGE_TABLE_CHECK=y
+CONFIG_PAGE_TABLE_CHECK_ENFORCED=y
+# /proc/<pid>/mem cannot write to read-only mappings (also proc_mem.force_override=never
+# on the command line); debuggers use ptrace, which Yama limits to the admin.
+CONFIG_PROC_MEM_NO_FORCE=y
+# CONFIG_PROC_MEM_FORCE_PTRACE is not set
 
 # Type-based kmalloc partitioning (Clang allocation tokens) instead of the random mode in
 # config.base: objects that hold pointers never share a slab cache with plain buffers, so
