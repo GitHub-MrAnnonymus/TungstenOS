@@ -6,7 +6,7 @@
 pkgname=gvisor
 pkgver=20261207.0
 _commit=477588b4b4be4c7f7cf839187d80e2dde0b9cc9d  # go branch, contains tag release-20261207.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Application kernel for containers: runsc, the OCI runtime, and its sidecars'
 arch=(x86_64)
 url='https://gvisor.dev'
@@ -15,7 +15,7 @@ makedepends=(git go gcc)
 source=("git+https://github.com/google/gvisor.git#commit=${_commit}"
         runsc-podman.c)
 sha256sums=('SKIP'
-            'a051750c0186ca953bfd3c6e10e94fc092c82781f412247676d24ceb34cb034f')
+            '30b2f98c8dec22ae86a3166f14d1f93823f78baea172b5082978651560e71224')
 options=(!debug !lto)
 
 build() {
