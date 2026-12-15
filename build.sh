@@ -80,7 +80,7 @@ PACKAGES=(
   # zsh (/etc/skel/.zshrc): plugins and prompt from the image, not downloaded into homes
   zsh-completions zsh-autosuggestions zsh-syntax-highlighting fzf-tab fzf zoxide atuin oh-my-posh
   ttf-manrope ttf-jetbrains-mono  # UI and monospace fonts (fontconfig: 50-tungsten-fonts.conf)
-  ttf-jetbrains-mono noto-fonts noto-fonts-emoji
+  ttf-jetbrains-mono noto-fonts noto-fonts-emoji noto-fonts-cjk
   pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol qt6-multimedia-ffmpeg
   oo7 gcr wl-clipboard grim slurp libnotify xdg-utils udiskie  # oo7: Secret Service (Rust); gcr: its password prompt
   power-profiles-daemon trivalent android-tools tailscale  # Bazaar: a Flatpak (default-flatpaks)
