@@ -8,10 +8,10 @@ Subject: [PATCH 089/101] enable BPF JIT hardening by default (if available)
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/kernel/bpf/core.c b/kernel/bpf/core.c
-index 37f6cbf..687f1ec 100644
+index 307c0a1..647faf9 100644
 --- a/kernel/bpf/core.c
 +++ b/kernel/bpf/core.c
-@@ -552,7 +552,7 @@ void bpf_prog_kallsyms_del_all(struct bpf_prog *fp)
+@@ -555,7 +555,7 @@ void bpf_prog_kallsyms_del_all(struct bpf_prog *fp)
  /* All BPF JIT sysctl knobs here. */
  int bpf_jit_enable   __read_mostly = IS_BUILTIN(CONFIG_BPF_JIT_DEFAULT_ON);
  int bpf_jit_kallsyms __read_mostly = IS_BUILTIN(CONFIG_BPF_JIT_DEFAULT_ON);

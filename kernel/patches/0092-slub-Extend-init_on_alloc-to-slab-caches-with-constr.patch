@@ -34,7 +34,7 @@ index eaf5935..df229f7 100644
  			return flags & __GFP_ZERO;
  		return true;
 diff --git a/mm/slub.c b/mm/slub.c
-index a5659d5..4ee9361 100644
+index 28037ea..21c13d5 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
 @@ -4722,6 +4722,9 @@ bool slab_post_alloc_hook(struct kmem_cache *s, gfp_t flags, size_t size,

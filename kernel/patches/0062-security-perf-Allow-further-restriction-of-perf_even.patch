@@ -51,10 +51,10 @@ index ffea61d..4808359 100644
  
  
 diff --git a/include/linux/perf_event.h b/include/linux/perf_event.h
-index 8a98548..cfd3de4 100644
+index 07b9d5a..6328c4c 100644
 --- a/include/linux/perf_event.h
 +++ b/include/linux/perf_event.h
-@@ -1796,6 +1796,7 @@ static inline int perf_is_paranoid(void)
+@@ -1797,6 +1797,7 @@ static inline int perf_is_paranoid(void)
  	return sysctl_perf_event_paranoid > -1;
  }
  
@@ -62,7 +62,7 @@ index 8a98548..cfd3de4 100644
  extern int perf_allow_kernel(void);
  extern int perf_allow_cpu(void);
  extern int perf_allow_tracepoint(void);
-@@ -2021,6 +2022,10 @@ perf_event_pause(struct perf_event *event, bool reset)			{ return 0; }
+@@ -2022,6 +2023,10 @@ perf_event_pause(struct perf_event *event, bool reset)			{ return 0; }
  static inline int
  perf_exclude_event(struct perf_event *event, struct pt_regs *regs)	{ return 0; }
  
@@ -74,7 +74,7 @@ index 8a98548..cfd3de4 100644
  {
  	return perfmon_capable() ? 0 : -EACCES;
 diff --git a/kernel/events/core.c b/kernel/events/core.c
-index a62a127..882b8b0 100644
+index 48fee44..2e6e6cd 100644
 --- a/kernel/events/core.c
 +++ b/kernel/events/core.c
 @@ -492,8 +492,13 @@ static __always_inline bool is_guest_mediated_pmu_loaded(void)
@@ -91,7 +91,7 @@ index a62a127..882b8b0 100644
  
  /* Minimum for 512 kiB + 1 user control page. 'free' kiB per user. */
  static int sysctl_perf_event_mlock __read_mostly = 512 + (PAGE_SIZE / 1024);
-@@ -14063,7 +14068,7 @@ SYSCALL_DEFINE5(perf_event_open,
+@@ -14087,7 +14092,7 @@ SYSCALL_DEFINE5(perf_event_open,
  		return err;
  
  	/* Do we allow access to perf_event_open(2) ? */
@@ -100,7 +100,7 @@ index a62a127..882b8b0 100644
  	if (err)
  		return err;
  
-@@ -14920,6 +14925,15 @@ const struct perf_event_attr *perf_event_attrs(struct perf_event *event)
+@@ -14944,6 +14949,15 @@ const struct perf_event_attr *perf_event_attrs(struct perf_event *event)
  	return &event->attr;
  }
  

@@ -41,7 +41,7 @@ index 8fd6835..eaf5935 100644
  }
  
 diff --git a/mm/slub.c b/mm/slub.c
-index dbbd0e2..6621f40 100644
+index 7131a58..0d5b526 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
 @@ -2744,6 +2744,8 @@ bool slab_free_hook(struct kmem_cache *s, void *x, bool init,

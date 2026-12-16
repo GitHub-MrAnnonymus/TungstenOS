@@ -34,7 +34,7 @@ index be6d34b..8b9f5e9 100644
  			See Documentation/arch/s390/common_io.rst for details.
  
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
-index 30776b0..337ec00 100644
+index b0ca5d5..1295b2b 100644
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
 @@ -143,18 +143,6 @@ static int __init selinux_enabled_setup(char *str)

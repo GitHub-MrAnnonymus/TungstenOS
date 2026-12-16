@@ -8,7 +8,7 @@ Subject: [PATCH 019/101] set LEGACY_VSYSCALL_NONE by default
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/arch/x86/Kconfig b/arch/x86/Kconfig
-index 9058549..9c1426e 100644
+index 5dd0cde..728a4bd 100644
 --- a/arch/x86/Kconfig
 +++ b/arch/x86/Kconfig
 @@ -2194,7 +2194,7 @@ config COMPAT_VDSO

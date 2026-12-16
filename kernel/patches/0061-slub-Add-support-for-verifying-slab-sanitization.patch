@@ -22,7 +22,7 @@ Signed-off-by: Levente Polyak <levente@leventepolyak.net>
  2 files changed, 43 insertions(+), 3 deletions(-)
 
 diff --git a/mm/slub.c b/mm/slub.c
-index 6621f40..a5659d5 100644
+index 0d5b526..28037ea 100644
 --- a/mm/slub.c
 +++ b/mm/slub.c
 @@ -251,6 +251,12 @@ static inline bool kmem_cache_debug(struct kmem_cache *s)
@@ -83,7 +83,7 @@ index 6621f40..a5659d5 100644
  out:
  	/*
  	 * In case this fails due to memcg_slab_post_alloc_hook(),
-@@ -7564,6 +7581,21 @@ static bool __kmem_cache_alloc_bulk(struct kmem_cache *s, gfp_t flags,
+@@ -7579,6 +7596,21 @@ static bool __kmem_cache_alloc_bulk(struct kmem_cache *s, gfp_t flags,
  		stat_add(s, ALLOC_SLOWPATH, i);
  	}
  

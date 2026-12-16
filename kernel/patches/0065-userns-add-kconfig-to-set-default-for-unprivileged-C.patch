@@ -49,7 +49,7 @@ index 0136fc4..8bbf904 100644
  	bool "PID Namespaces"
  	default y
 diff --git a/kernel/user_namespace.c b/kernel/user_namespace.c
-index 87e8268..24486b1 100644
+index 05024ce..0d0f35d 100644
 --- a/kernel/user_namespace.c
 +++ b/kernel/user_namespace.c
 @@ -24,7 +24,11 @@
