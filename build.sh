@@ -92,14 +92,18 @@ PACKAGES=(
   podman passt fuse-overlayfs gvisor visorbox
 
   # Tools
-  less git jq fastfetch tmux helix rsync unzip zip arch-repro-status nano neovim
+  less git jq fastfetch tmux rsync unzip zip arch-repro-status nano neovim
   efibootmgr  # firmware boot entries (run0 efibootmgr)
   gum  # first-boot wizard (/usr/lib/tungsten/firstboot-users)
   librsvg  # rsvg-convert renders the boot splash layers at build time
 )
+# Dependencies the image leaves out (pacman counts them as installed):
+# python-networkx: setools needs it only for its graph analyses (sedta, seinfoflow) and
+# imports it optionally; Arch's networkx pulls in scipy and pandas, about 250 MB of /usr.
+NOT_INSTALLED=(--assume-installed python-networkx=3)
 # Retried: a mirror dropping connections aborts the whole transaction.
 for try in 1 2 3; do
-  pacstrap -C "$PACMAN_CONF" -c -P "$WORKDIR" "${PACKAGES[@]}" && break
+  pacstrap -C "$PACMAN_CONF" -c -P "$WORKDIR" "${PACKAGES[@]}" "${NOT_INSTALLED[@]}" && break
   [ "$try" -lt 3 ] || exit 1
   echo "pacstrap failed, retrying ($try)" >&2; sleep 120
 done
@@ -572,6 +576,15 @@ rm -rf "$WORKDIR"/usr/include "$WORKDIR"/usr/src/debug \
        "$WORKDIR"/usr/share/{doc,gtk-doc,info,devhelp,gir-1.0,vala} \
        "$WORKDIR"/usr/lib/{cmake,pkgconfig} "$WORKDIR"/usr/share/pkgconfig
 find "$WORKDIR"/usr/lib -name '*.a' -type f -delete
+# CJK fonts: Regular and Bold of Sans and Serif only. The other ten weights (about 21 MB
+# each, already compressed, so nearly full size in /usr) are drawn with the nearest kept
+# weight; CJK text renders either way.
+for cjk_font in "$WORKDIR"/usr/share/fonts/noto-cjk/Noto{Sans,Serif}CJK-*.ttc; do
+  case "$cjk_font" in
+    *-Regular.ttc | *-Bold.ttc) ;;
+    *) rm -f "$cjk_font" ;;
+  esac
+done
 echo "Largest directories in /usr:"
 du -x --max-depth=3 "$WORKDIR"/usr 2>/dev/null | sort -rn | sed -n '2,21p' | numfmt --field=1 --from-unit=1024 --to=iec | sed "s#$WORKDIR##"
 
