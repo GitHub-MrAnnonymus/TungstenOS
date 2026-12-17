@@ -1603,6 +1603,22 @@ fs_tmpfs_filetrans(tungsten_pika_t, tungsten_pika_tmpfs_t, file)
 allow user_t tungsten_pika_tmpfs_t:file { getattr map read write };
 allow user_t tungsten_pika_t:fd use;
 ps_process_pattern(user_t, tungsten_pika_t)	# ps, top and the shell's process list see it
+# The clipboard: a paste hands Pika's pipe through the compositor to the app that copied,
+# which writes the text into it (refused, Hyprland itself: Pika quit on pasting the
+# passphrase); a copy from Pika is the same the other way round.
+allow { user_t tungsten_flatpak_t } tungsten_pika_t:fd use;
+allow { user_t tungsten_flatpak_t } tungsten_pika_t:fifo_file { getattr write };
+allow tungsten_pika_t tungsten_flatpak_t:fd use;
+allow tungsten_pika_t { user_t tungsten_flatpak_t }:fifo_file { getattr write };
+optional_policy(`
+	gen_require(`
+		type chromium_t;
+	')
+	allow chromium_t tungsten_pika_t:fd use;
+	allow chromium_t tungsten_pika_t:fifo_file { getattr write };
+	allow tungsten_pika_t chromium_t:fd use;
+	allow tungsten_pika_t chromium_t:fifo_file { getattr write };
+')
 dev_rw_dri(tungsten_pika_t)
 manage_dirs_pattern(tungsten_pika_t, mesa_shader_cache_t, mesa_shader_cache_t)
 manage_files_pattern(tungsten_pika_t, mesa_shader_cache_t, mesa_shader_cache_t)
@@ -1670,6 +1686,11 @@ allow tungsten_pika_t user_runtime_t:dir { add_name write };
 manage_dirs_pattern(tungsten_pika_t, tungsten_pika_runtime_t, tungsten_pika_runtime_t)
 allow tungsten_pika_t fuse_device_t:chr_file { getattr ioctl open read write };
 kernel_read_fs_sysctls(tungsten_pika_t)	# pipe-max-size
+kernel_read_device_sysctls(tungsten_pika_t)	# /proc/sys/dev (i915 perf limits)
+logging_send_syslog_msg(tungsten_pika_t)	# GLib logs to the journal's socket
+# GTK saves its Vulkan pipeline cache in ~/.cache/gtk-4.0 (only a speedup); writing generic
+# cache files would let Pika write anywhere in ~/.cache.
+dontaudit tungsten_pika_t xdg_cache_t:file create;
 mount_domtrans(tungsten_pika_t)
 allow mount_t tungsten_pika_t:fd use;
 allow mount_t tungsten_pika_t:unix_stream_socket { getattr read write };
