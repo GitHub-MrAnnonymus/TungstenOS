@@ -1087,7 +1087,9 @@ allow tungsten_flatpak_t self:shm create_shm_perms;
 allow tungsten_flatpak_t self:sem create_sem_perms;
 allow tungsten_flatpak_t self:msgq create_msgq_perms;
 manage_files_pattern(tungsten_flatpak_t, tungsten_flatpak_tmpfs_t, tungsten_flatpak_tmpfs_t)
-allow tungsten_flatpak_t tungsten_flatpak_tmpfs_t:file { execute map };
+# Qt's QML JIT writes its code to a memfd and then maps it executable (execmod); apps that
+# bundle their own Qt (Quickshell in DankCalendar) need it like execmem above.
+allow tungsten_flatpak_t tungsten_flatpak_tmpfs_t:file { execute execmod map };
 fs_tmpfs_filetrans(tungsten_flatpak_t, tungsten_flatpak_tmpfs_t, file)
 
 # The host bits the sandbox sees: hardened_malloc from /run/host/usr, locale, fonts,
@@ -1200,6 +1202,7 @@ allow tungsten_flatpak_t user_t:netlink_kobject_uevent_socket { getattr read wri
 kernel_read_vm_sysctls(tungsten_flatpak_t)
 kernel_read_vm_overcommit_sysctl(tungsten_flatpak_t)
 kernel_read_fs_sysctls(tungsten_flatpak_t)	# fs.file-max, inotify limits
+kernel_read_net_sysctls(tungsten_flatpak_t)	# net.core.somaxconn (Go reads it in net.Listen)
 # Nested sandboxes mount their own /proc; the app's /proc/<pid> entries carry its label.
 gen_require(`
 	type proc_t;
