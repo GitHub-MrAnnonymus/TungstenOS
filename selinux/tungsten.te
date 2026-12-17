@@ -1768,6 +1768,17 @@ allow user_t tungsten_project_t:dir watch;
 allow user_t tungsten_project_t:file { map watch };
 userdom_user_home_dir_filetrans(user_t, tungsten_project_t, dir, "Projects")
 
+########################################
+# ~/.ssh: ssh (ssh_t) reads only ssh_home_t, but a ~/.ssh made by ssh-keygen or mkdir in
+# user_t was plain user_home_t (keys and config unreadable to ssh, and the user could not
+# restorecon it either). The directory now gets its type when created, and files made in
+# it inherit it; the user may relabel files there (restorecon, keys moved in with mv).
+gen_require(` type ssh_home_t, user_home_t; ')
+ssh_create_home_dirs(user_t)
+allow user_t ssh_home_t:dir manage_dir_perms;
+allow user_t ssh_home_t:{ dir file lnk_file } { relabelfrom relabelto };
+allow user_t user_home_t:{ dir file lnk_file } relabelfrom;
+
 # Programs Flatpak apps download for themselves (VSCodium's extensions: language servers,
 # debuggers, Claude Code) live in /var/lib/tungsten-apps/<uid>/<app id>, bind-mounted exec
 # like Steam's directory, as flatpak_exec_data_t: only Flatpak apps may execute there (they
