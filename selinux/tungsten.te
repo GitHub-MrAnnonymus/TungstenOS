@@ -1160,6 +1160,10 @@ allow tungsten_flatpak_t init_t:unix_stream_socket { getattr read write };
 # Bazaar copies app icons from the system installation and tries to keep their label;
 # the copy keeps the label of its directory, which is right, so the refusal is not logged.
 dontaudit tungsten_flatpak_t flatpak_content_t:file relabelto;
+# A system install pulls into a cache the client writes through revokefs-fuse (fusefs_t),
+# and ostree maps the objects it validates there; refused, extensions sometimes failed to
+# install ("Validating dirtree ... mmap: Permission denied"). The client reads them already.
+allow { user_t tungsten_flatpak_t } fusefs_t:file map;
 # Output of a Flatpak app redirected into a file of the home (flatpak run ... > ~/log):
 # bwrap passes the inherited descriptor on. Only writing to what is already open.
 gen_require(`
