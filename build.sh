@@ -87,6 +87,7 @@ PACKAGES=(
   sequoia-chameleon-gnupg  # update signatures checked with Sequoia (/usr/lib/tungsten/sq/gpg)
   github-cli  # build provenance of updates checked with gh attestation verify (/usr/lib/tungsten/provenance)
   usbmuxd  # iPhone pairing ("Trust this computer"), needed for USB tethering from an iPhone
+  pika-backup borg  # backups to an SSH server, in their own SELinux domain (tungsten_pika_t)
 
   # Dev containers: rootless Podman with gVisor as its only runtime (visorbox, runsc)
   podman passt fuse-overlayfs gvisor visorbox

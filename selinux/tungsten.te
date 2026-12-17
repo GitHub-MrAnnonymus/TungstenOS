@@ -1504,6 +1504,216 @@ allow user_systemd_t tungsten_drmtap_t:process { signal sigkill signull };
 # The helper drops every capability but CAP_SYS_ADMIN (cap_set_proc).
 allow tungsten_drmtap_t self:process setcap;
 
+########################################
+# Pika Backup (pika-backup, pika-backup-monitor) and the borg and ssh it runs, in one
+# domain: it reads the whole home (except Trivalent's profile, which only the browser may
+# read) and sends it, encrypted by borg, to an SSH server. It writes only its own state:
+# Pika's settings, borg's keys and security records, borg's cache (tungsten_pika_home_t).
+# Restores go through a mounted archive (borg mount, FUSE) and the user's file manager,
+# so the backup program never needs to write the rest of the home.
+type tungsten_pika_t;
+type tungsten_pika_exec_t;
+domain_type(tungsten_pika_t)
+domain_entry_file(tungsten_pika_t, tungsten_pika_exec_t)
+role user_r types tungsten_pika_t;
+type tungsten_pika_home_t;
+files_type(tungsten_pika_home_t)
+type tungsten_pika_tmpfs_t;	# its memfds (window buffers)
+files_tmpfs_file(tungsten_pika_tmpfs_t)
+
+gen_require(`
+	type user_t, user_systemd_t, user_dbusd_t, user_home_dir_t, home_root_t;
+	type xdg_config_t, xdg_data_t, xdg_cache_t, gnome_xdg_config_t, mesa_shader_cache_t;
+	type fonts_cache_t, user_runtime_root_t, user_runtime_t, user_tmp_t, user_tmpfs_t;
+	type session_dbusd_runtime_t, var_lib_t, usr_t, user_gkeyringd_t, init_t;
+	type systemd_homed_record_t, mount_t, fuse_device_t, fusefs_t;
+	attribute user_home_content_type;
+	class dbus { send_msg acquire_svc };
+')
+# Started from the launcher (uwsm runs apps as user units), by D-Bus activation (the
+# app, its API and the monitor have .service files) and by XDG autostart (the monitor).
+domtrans_pattern({ user_t user_systemd_t user_dbusd_t }, tungsten_pika_exec_t, tungsten_pika_t)
+allow { user_systemd_t user_dbusd_t } tungsten_pika_t:dir { getattr open read search };
+allow { user_systemd_t user_dbusd_t } tungsten_pika_t:file { getattr open read };
+allow { user_systemd_t user_dbusd_t } tungsten_pika_t:lnk_file { getattr read };
+allow user_systemd_t tungsten_pika_t:process { signal sigkill signull };
+allow user_systemd_t tungsten_pika_t:file ioctl;	# /proc/<pid>/cgroup
+allow tungsten_pika_t { user_systemd_t user_t user_dbusd_t }:fd use;
+allow tungsten_pika_t user_systemd_t:unix_stream_socket { getattr ioctl read write };
+userdom_use_inherited_user_terminals(tungsten_pika_t)
+
+allow tungsten_pika_t self:process { getsched setsched signal sigkill signull };
+allow tungsten_pika_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_pika_t self:unix_stream_socket { create_stream_socket_perms connectto };
+allow tungsten_pika_t self:unix_dgram_socket create_socket_perms;
+allow tungsten_pika_t self:tcp_socket create_stream_socket_perms;
+# borg is Python, and it runs ssh for the repository (in this domain: ssh only reads the
+# keys and known_hosts in ~/.ssh, which the backup reads anyway).
+corecmd_exec_bin(tungsten_pika_t)
+corecmd_exec_shell(tungsten_pika_t)
+ssh_exec(tungsten_pika_t)
+files_read_etc_files(tungsten_pika_t)
+files_read_usr_files(tungsten_pika_t)
+allow tungsten_pika_t usr_t:file map;
+miscfiles_read_localization(tungsten_pika_t)
+kernel_read_system_state(tungsten_pika_t)
+dev_read_sysfs(tungsten_pika_t)
+dev_read_urand(tungsten_pika_t)
+fs_getattr_xattr_fs(tungsten_pika_t)
+fs_getattr_tmpfs(tungsten_pika_t)
+sysnet_dns_name_resolve(tungsten_pika_t)
+corenet_tcp_connect_ssh_port(tungsten_pika_t)
+
+# What it backs up: everything in the home that is home content, read only; other files
+# (sockets, pipes) are only looked at.
+allow tungsten_pika_t { home_root_t user_home_dir_t }:dir list_dir_perms;
+userdom_read_all_user_home_content(tungsten_pika_t)
+allow tungsten_pika_t user_home_content_type:{ sock_file fifo_file } getattr;
+allow tungsten_pika_t tungsten_ipkvm_config_t:dir list_dir_perms;
+allow tungsten_pika_t tungsten_ipkvm_config_t:file read_file_perms;
+
+# Its own state, created under ~/.config and ~/.cache; the user (borg on the command
+# line) may use it too.
+filetrans_pattern({ tungsten_pika_t user_t }, xdg_config_t, tungsten_pika_home_t, dir, "pika-backup")
+filetrans_pattern({ tungsten_pika_t user_t }, xdg_config_t, tungsten_pika_home_t, dir, "borg")
+filetrans_pattern({ tungsten_pika_t user_t }, xdg_cache_t, tungsten_pika_home_t, dir, "borg")
+allow tungsten_pika_t { xdg_config_t xdg_cache_t }:dir { add_name write };
+manage_dirs_pattern({ tungsten_pika_t user_t }, tungsten_pika_home_t, tungsten_pika_home_t)
+manage_files_pattern({ tungsten_pika_t user_t }, tungsten_pika_home_t, tungsten_pika_home_t)
+allow tungsten_pika_t tungsten_pika_home_t:file map;
+allow user_t tungsten_pika_home_t:{ dir file } { relabelfrom relabelto };
+
+# The window: Wayland, the session bus, GTK settings, fonts, icons, Mesa's shader cache,
+# shared memory with the compositor; UPower on the system bus (no backups on battery).
+allow tungsten_pika_t { user_runtime_root_t user_runtime_t user_tmp_t }:dir { getattr search };
+allow tungsten_pika_t { user_tmp_t session_dbusd_runtime_t }:sock_file { getattr write };
+allow tungsten_pika_t { user_t user_dbusd_t }:unix_stream_socket connectto;
+# Its bus names (org.gnome.World.PikaBackup, .Monitor, .Api), messages both ways with the
+# session (the shell, portals, notifications; the monitor starts backups through the app).
+allow tungsten_pika_t user_dbusd_t:dbus { send_msg acquire_svc };
+allow tungsten_pika_t { user_t user_dbusd_t self }:dbus send_msg;
+allow { user_t user_dbusd_t } tungsten_pika_t:dbus send_msg;
+allow tungsten_pika_t { user_tmp_t user_tmpfs_t }:file { getattr map open read write };
+manage_files_pattern(tungsten_pika_t, tungsten_pika_tmpfs_t, tungsten_pika_tmpfs_t)
+allow tungsten_pika_t tungsten_pika_tmpfs_t:file map;
+fs_tmpfs_filetrans(tungsten_pika_t, tungsten_pika_tmpfs_t, file)
+allow user_t tungsten_pika_tmpfs_t:file { getattr map read write };
+allow user_t tungsten_pika_t:fd use;
+ps_process_pattern(user_t, tungsten_pika_t)	# ps, top and the shell's process list see it
+dev_rw_dri(tungsten_pika_t)
+manage_dirs_pattern(tungsten_pika_t, mesa_shader_cache_t, mesa_shader_cache_t)
+manage_files_pattern(tungsten_pika_t, mesa_shader_cache_t, mesa_shader_cache_t)
+allow tungsten_pika_t mesa_shader_cache_t:file map;
+allow tungsten_pika_t { xdg_config_t gnome_xdg_config_t xdg_cache_t xdg_data_t }:file map;
+miscfiles_read_fonts(tungsten_pika_t)
+allow tungsten_pika_t fonts_cache_t:dir list_dir_perms;
+allow tungsten_pika_t fonts_cache_t:file { getattr map open read };
+allow tungsten_pika_t var_lib_t:dir search;
+allow tungsten_pika_t flatpak_content_t:dir list_dir_perms;
+allow tungsten_pika_t flatpak_content_t:file { getattr map open read };
+dbus_system_bus_client(tungsten_pika_t)
+optional_policy(`
+	devicekit_dbus_chat_power(tungsten_pika_t)
+')
+
+# From the permissive run (2026-12-16):
+# User lookups (ssh and borg resolve the user, Pika its home) through nss-systemd: userdbd,
+# homed, nsresourced.
+auth_use_nsswitch(tungsten_pika_t)
+files_read_etc_runtime_files(tungsten_pika_t)	# /etc/machine-id
+miscfiles_read_generic_certs(tungsten_pika_t)	# /etc/ssl/openssl.cnf (ssh, borg)
+kernel_read_kernel_sysctls(tungsten_pika_t)	# random/boot_id
+kernel_read_vm_overcommit_sysctl(tungsten_pika_t)	# borg (Python) checks overcommit
+# borg's temporary files and directories (Python tempfile, chunk index merges) in /tmp,
+# a type of their own instead of the shared tmp_t.
+type tungsten_pika_tmp_t;
+files_tmp_file(tungsten_pika_tmp_t)
+files_tmp_filetrans(tungsten_pika_t, tungsten_pika_tmp_t, { dir file })
+manage_dirs_pattern(tungsten_pika_t, tungsten_pika_tmp_t, tungsten_pika_tmp_t)
+manage_files_pattern(tungsten_pika_t, tungsten_pika_tmp_t, tungsten_pika_tmp_t)
+allow tungsten_pika_t tungsten_pika_tmp_t:file map;
+# ctypes (find_library runs ldconfig -p) and uuid.getnode() (runs ip link, which drops
+# its capabilities first) in borg; both run in this domain.
+libs_exec_ldconfig(tungsten_pika_t)
+sysnet_exec_ifconfig(tungsten_pika_t)
+allow tungsten_pika_t self:process { getcap setcap };
+allow tungsten_pika_t self:netlink_route_socket { create bind getattr setopt getopt read write nlmsg_read };
+# libffi closures (Python ctypes callbacks) map a memfd of its own executable.
+allow tungsten_pika_t tungsten_pika_tmpfs_t:file execute;
+# Pika's own cache (~/.cache/pika-backup) and watching its settings for changes.
+filetrans_pattern({ tungsten_pika_t user_t }, xdg_cache_t, tungsten_pika_home_t, dir, "pika-backup")
+allow tungsten_pika_t tungsten_pika_home_t:dir watch;
+# Mounted file systems (GIO watches utab), its user units (the schedule), the per-user
+# Flatpak and Steam directories that appear in the home (looked at, not backed up).
+mount_read_runtime_files(tungsten_pika_t)
+systemd_read_user_unit_files(tungsten_pika_t)
+allow tungsten_pika_t { flatpak_exec_data_t steam_data_t }:dir { getattr search };
+# The Secret Service (oo7) keeps the repository passphrase; it looks at the caller's
+# process. NetworkManager: metered connections. systemd: the system manager on the bus.
+allow tungsten_pika_t user_gkeyringd_t:dbus send_msg;
+allow user_gkeyringd_t tungsten_pika_t:dbus send_msg;
+ps_process_pattern(user_gkeyringd_t, tungsten_pika_t)
+networkmanager_dbus_chat(tungsten_pika_t)
+allow tungsten_pika_t init_t:dbus send_msg;
+# Browsing an archive: borg mount (FUSE) in $XDG_RUNTIME_DIR/pika-backup/mount. libfuse
+# opens /dev/fuse, cannot mount without the capability and runs fusermount3, which runs
+# in the mount domain like the user's own FUSE mounts (portals, gvfs) and hands the
+# /dev/fuse descriptor back over borg's socket.
+type tungsten_pika_runtime_t;
+files_type(tungsten_pika_runtime_t)
+files_mountpoint(tungsten_pika_runtime_t)
+userdom_user_runtime_filetrans(tungsten_pika_t, tungsten_pika_runtime_t, dir, "pika-backup")
+allow tungsten_pika_t user_runtime_t:dir { add_name write };
+manage_dirs_pattern(tungsten_pika_t, tungsten_pika_runtime_t, tungsten_pika_runtime_t)
+allow tungsten_pika_t fuse_device_t:chr_file { getattr ioctl open read write };
+kernel_read_fs_sysctls(tungsten_pika_t)	# pipe-max-size
+mount_domtrans(tungsten_pika_t)
+allow mount_t tungsten_pika_t:fd use;
+allow mount_t tungsten_pika_t:unix_stream_socket { getattr read write };
+allow mount_t tungsten_pika_t:fifo_file { read write };
+allow mount_t user_runtime_t:dir { getattr search };
+allow mount_t tungsten_pika_runtime_t:dir { getattr mounton search write };
+ps_process_pattern(tungsten_pika_t, mount_t)
+# The user's programs (the portal, the file manager, a shell) open the mounted archive:
+# they pass through Pika's mount folders to the FUSE mount.
+allow user_t tungsten_pika_runtime_t:dir { getattr open read search };
+allow user_t fusefs_t:dir watch;	# the file manager notices changes in FUSE folders
+# borg keeps the /dev/fuse descriptor fusermount3 opened. libfuse first tries mounting
+# itself and runs fusermount3 only when that fails with EPERM (no CAP_SYS_ADMIN). SELinux
+# checks before the capability: refused here, the mount fails with EACCES and libfuse
+# gives up ("FUSE mount failed"). Allowed, the kernel still refuses it for the capability.
+allow tungsten_pika_t mount_t:fd use;
+allow tungsten_pika_t tungsten_pika_runtime_t:dir mounton;
+# Pika looks into the mounted archive, then hands the folder, open, through the session bus
+# to the portal, which shows it in the file manager. The bus only passes the descriptor
+# on; refused there, the call failed and Pika crashed.
+fs_list_fusefs(tungsten_pika_t)
+fs_getattr_fusefs(tungsten_pika_t)
+allow tungsten_pika_t fusefs_t:file getattr;
+allow user_dbusd_t tungsten_pika_t:fd use;
+allow user_dbusd_t fusefs_t:dir { getattr ioctl read search };
+# Second permissive run: the backup takes a logind inhibitor (no sleep while it runs), and
+# logind looks up the caller's session in /proc; hostnamed names the machine in archives.
+optional_policy(`
+	gen_require(` type systemd_logind_t; ')
+	systemd_dbus_chat_logind(tungsten_pika_t)
+	allow systemd_logind_t tungsten_pika_t:dir search;
+	allow systemd_logind_t tungsten_pika_t:file { getattr ioctl open read };
+')
+systemd_dbus_chat_hostnamed(tungsten_pika_t)
+# The file chooser (picking folders and exclusions) watches the folders it shows and lists
+# the installed apps (Flatpak exports, /usr/local/share).
+allow tungsten_pika_t { user_home_dir_t user_home_content_type }:dir watch;
+allow tungsten_pika_t { usr_t flatpak_content_t }:dir watch;
+allow tungsten_pika_t flatpak_content_t:lnk_file { getattr read };
+# Not backed up: the Trivalent profile (only the browser reads it) and homed's user record
+# (~/.identity: the password hash). Add both to Pika's exclusions so backups finish
+# without warnings. GIO asks whether it may write the home directory: it may not.
+dontaudit tungsten_pika_t { tungsten_trivalent_profile_t systemd_homed_record_t }:dir { getattr open read search write };
+dontaudit tungsten_pika_t { tungsten_trivalent_profile_t systemd_homed_record_t }:{ file lnk_file } { getattr open read };
+dontaudit tungsten_pika_t user_home_dir_t:dir write;
+dontaudit tungsten_pika_t { flatpak_exec_data_t steam_data_t }:dir { open read };
+
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
 # and firewall rules (all over netlink: nftables mode, see tailscaled.service.d; it runs no
