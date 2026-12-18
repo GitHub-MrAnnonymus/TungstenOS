@@ -2,8 +2,8 @@
 # the signed repository metadata and pins the RPM checksum.
 
 pkgname=trivalent
-pkgver=159.0.8154.107
-_rpmrel=449345
+pkgver=159.0.8154.112
+_rpmrel=449385
 pkgrel=1
 pkgdesc='Hardened Chromium for desktop Linux by secureblue (repackaged RPM)'
 arch=(x86_64)
@@ -19,7 +19,7 @@ optdepends=('pipewire: WebRTC screen sharing under Wayland')
 options=(!strip !debug)
 source=("https://repo.secureblue.dev/Packages/trivalent-${pkgver}-${_rpmrel}.x86_64.rpm")
 noextract=("trivalent-${pkgver}-${_rpmrel}.x86_64.rpm")
-sha256sums=('855f4f75c9ff090f3ba0c7ae0b345fe9774137f6f3d66b253253781316f30505')
+sha256sums=('a7829e10a4f7c9a98d7676c1143bb0a472ce70e1fb41ee5b5e894e4edbf6b530')
 
 prepare() {
   rm -rf root && mkdir root
