@@ -2,14 +2,15 @@
 # Tags are unsigned: pinned by commit.
 
 pkgname=dux-files
-pkgver=2.1.2
-_commit=994e99772f78e52dc4b8cb9b947c95159252be10  # tag v2.1.2
-pkgrel=2
+pkgver=2.2.0
+_commit=bc76c60ffb64d74d1a125a2dbd43faedc472917c  # tag v2.2.0
+pkgrel=1
 pkgdesc='Dux Files: file manager and portal file chooser in the Dux Shell style'
 arch=(x86_64)
 url='https://github.com/duxlabs-dev/dux-files'
 license=(MIT)
-depends=(quickshell qt6-declarative udisks2)
+# Since 2.2.0 the UI runs in dfiles itself (dfiles qs), from libdux-qt-runtime.so.0.
+depends=(dux-qt-runtime qt6-declarative udisks2)
 makedepends=(git go)
 provides=(dfiles)
 source=("git+https://github.com/duxlabs-dev/dux-files.git#commit=${_commit}"
@@ -21,7 +22,9 @@ prepare() {
   git submodule init
   # The submodule is still named dank-qml-common in .gitmodules (path dux-qml-common).
   git config submodule.dank-qml-common.url "$srcdir/dux-qml-common"
-  git -c protocol.file.allow=always submodule update
+  # Only the QML assets: the dux-qt-runtime submodule is for embedding the runtime, which
+  # comes from its own package (make build without QTRUNTIME=1).
+  git -c protocol.file.allow=always submodule update dux-qml-common
 }
 
 build() {

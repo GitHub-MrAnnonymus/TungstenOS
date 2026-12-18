@@ -1,30 +1,33 @@
 # Built from source; upstream publishes only unsigned binaries.
 
 pkgname=greetd-dms-greeter
-pkgver=2.1.2
-_commit=c1e6a0352d56a4ef169edffedf04361d0b9d0550  # tag v2.1.2
-pkgrel=2
+pkgver=2.2.0
+_commit=63c93bb9148534ec6d99738374c5fad318ecaca9  # tag v2.2.0
+pkgrel=1
 pkgdesc='Greetd login screen with the Dank Material aesthetic'
 arch=(x86_64)
-url='https://github.com/AvengeMedia/dank-greeter'
+url='https://github.com/duxlabs-dev/dux-greeter'
 license=(MIT)
-depends=(greetd quickshell qt6-declarative)
+# Since 2.2.0 the UI runs in dms-greeter itself (dms-greeter qs), from libdux-qt-runtime.so.0.
+depends=(greetd dux-qt-runtime qt6-declarative)
 makedepends=(git go)
 provides=(dms-greeter)
 conflicts=(greetd-dms-greeter-bin greetd-dms-greeter-git)
-source=("git+https://github.com/AvengeMedia/dank-greeter.git#commit=${_commit}"
-        "git+https://github.com/AvengeMedia/dank-qml-common.git")
+source=("git+https://github.com/duxlabs-dev/dux-greeter.git#commit=${_commit}"
+        "git+https://github.com/duxlabs-dev/dux-qml-common.git")
 sha256sums=('SKIP' 'SKIP')
 
 prepare() {
-  cd dank-greeter
+  cd dux-greeter
   git submodule init
-  git config submodule.dank-qml-common.url "$srcdir/dank-qml-common"
-  git -c protocol.file.allow=always submodule update
+  git config submodule.dank-qml-common.url "$srcdir/dux-qml-common"
+  # Only the QML assets: the dux-qt-runtime submodule is for embedding the runtime, which
+  # comes from its own package (make build without QTRUNTIME=1).
+  git -c protocol.file.allow=always submodule update dux-qml-common
 }
 
 build() {
-  cd dank-greeter/core
+  cd dux-greeter/core
   # Go builds position-dependent executables on linux/amd64 unless told otherwise; PIE
   # lets ASLR place the greeter's code (Arch's Go package guidelines).
   export CGO_ENABLED=0 GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw" GOPATH="$srcdir/gopath"
@@ -33,7 +36,7 @@ build() {
 }
 
 package() {
-  cd dank-greeter
+  cd dux-greeter
   install -Dm755 core/bin/dms-greeter "$pkgdir/usr/bin/dms-greeter"
   install -Dm644 assets/systemd/tmpfiles-dms-greeter.conf "$pkgdir/usr/lib/tmpfiles.d/dms-greeter.conf"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
