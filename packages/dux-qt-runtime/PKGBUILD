@@ -1,0 +1,128 @@
+# Dux Labs' fork of Quickshell as a shared library (libdux-qt-runtime.so.0). Since 2.2.0,
+# Dux Shell (dms), Dux Files (dfiles) and the greeter (dms-greeter) load it with dlopen
+# instead of running quickshell; without it they do not start (Arch's dux-shell 2.2.0-1
+# depends on quickshell instead). Built from source; tags are unsigned: pinned by commit.
+#
+# The fork already has the hyprland/ipc use-after-free fix that packages/quickshell patches
+# in (upstream #1538, issue #947); the network module's fix is carried over from there.
+# It uses Qt's private API, so it must be rebuilt for every Qt minor release:
+# scripts/update/qt-rebuild.sh updates _qtver and pkgrel.
+#
+# Clang control-flow integrity (CFI), as in packages/quickshell (same exemptions, same
+# source paths):
+#   TUNGSTEN_CFI=trap      a failed check stops the program (the default)
+#   TUNGSTEN_CFI=diagnose  every failed check is printed and the program keeps running
+#   TUNGSTEN_CFI=          GCC build without CFI
+# All modules link into the one library, so the checks see every class it defines; the
+# host programs call it only through the exported C entry points.
+
+: "${TUNGSTEN_CFI=trap}"
+
+pkgname=dux-qt-runtime
+pkgver=0.4.86
+_commit=113cb718646bd6d13b48f8089b5111649a58b37c  # tag v0.4.86
+pkgrel=1
+_qtver=6.12
+pkgdesc='Dux Labs Quickshell runtime as a shared library (Dux Shell, Dux Files, the greeter)'
+arch=(x86_64)
+url='https://github.com/duxlabs-dev/dux-qt-runtime'
+license=(LGPL-3.0-only)
+depends=(glibc
+         libdrm
+         libgcc libgcc_s.so
+         libglvnd libEGL.so libOpenGL.so
+         libpipewire libpipewire-0.3.so
+         libstdc++ libstdc++.so
+         libxcb
+         libxkbcommon
+         mesa
+         pam libpam.so
+         polkit
+         "qt6-base>=$_qtver" "qt6-base<${_qtver%.*}.$(( ${_qtver#*.} + 1 ))"
+         qt6-declarative
+         qt6-svg
+         qt6-wayland
+         wayland libwayland-client.so)
+makedepends=(cli11
+             cmake
+             git
+             ninja
+             pkgconf
+             qt6-shadertools
+             spirv-tools
+             vulkan-headers
+             wayland-protocols)
+provides=(libdux-qt-runtime.so)
+source=("git+$url.git#commit=${_commit}"
+        0001-export-c-entry-points.patch
+        0002-network-path-before-destroyed.patch
+        cfi-ignorelist.txt)
+sha256sums=('SKIP'
+            'f86e8fc620ae809941ee230474f9a21d924fd3e9eddefa4a11f4f00e3c3df7c0'
+            'eee33a5dbf87eb1c6d7e10b2f1fa726694da0e7c32ce7ea562073343a1cf7f7a'
+            '435270fbef51c6a063ce57ff09cc197a410a4d259a39184dc6f4945dc3b4d80e')
+
+if [ -n "${TUNGSTEN_CFI:-}" ]; then
+	makedepends+=(clang lld llvm compiler-rt)
+fi
+
+prepare() {
+	cd "$pkgname"
+	# The entry points stay visible when everything else is hidden (CFI needs
+	# -fvisibility=hidden); the host programs find them with dlsym.
+	patch -Np1 < ../0001-export-c-entry-points.patch
+	# The network module's destroyed handlers read the path of the dying access point or
+	# connection (a member call on a half-destroyed object, which CFI stops with SIGILL):
+	# they now keep the path from when they were connected.
+	patch -Np1 < ../0002-network-path-before-destroyed.patch
+}
+
+build() {
+	cd "$pkgname"
+	if [ -n "${TUNGSTEN_CFI:-}" ]; then
+		local cfi="-flto=thin -fvisibility=hidden -fsanitize=cfi -fsanitize-ignorelist=$srcdir/cfi-ignorelist.txt"
+		case $TUNGSTEN_CFI in
+			diagnose) cfi+=" -fno-sanitize-trap=cfi -fsanitize-recover=cfi" ;;
+			trap) ;;
+			*) echo "TUNGSTEN_CFI must be diagnose or trap" >&2; return 1 ;;
+		esac
+		export CC=clang CXX=clang++
+		export CFLAGS="${CFLAGS//-flto=auto/} $cfi"
+		export CXXFLAGS="${CXXFLAGS//-flto=auto/} $cfi"
+		export LDFLAGS="${LDFLAGS//-flto=auto/} -fuse-ld=lld $cfi"
+	fi
+	local cmake_options=(
+		-D CMAKE_BUILD_TYPE=RelWithDebInfo
+		-D CMAKE_INSTALL_PREFIX=/usr
+		-D CMAKE_INSTALL_LIBDIR=lib
+		-D DISTRIBUTOR='TungstenOS'
+		-D GIT_REVISION="v$pkgver"
+		# As packages/quickshell (CRASH_REPORTER=Off): no crash handler that re-executes
+		# the program and writes dumps.
+		-D CRASH_HANDLER=OFF
+	)
+	if [ -n "${TUNGSTEN_CFI:-}" ]; then
+		# No shared precompiled header: some modules add -pthread (glib's flags) and clang,
+		# unlike GCC, refuses a header built without it. LLVM's ar and ranlib index the
+		# static libraries' LTO bitcode for the final link.
+		cmake_options+=(-D NO_PCH=ON -D CMAKE_AR=/usr/bin/llvm-ar -D CMAKE_RANLIB=/usr/bin/llvm-ranlib)
+	fi
+	cmake -G Ninja -B build -W no-dev "${cmake_options[@]}"
+	cmake --build build
+}
+
+check() {
+	cd "$pkgname"
+	# The host programs need these three symbols, exported.
+	local symbol
+	for symbol in dqr_main dqr_version dqr_git_revision; do
+		nm -D --defined-only build/src/libdux-qt-runtime.so.0 | grep -qw "$symbol" ||
+			{ echo "libdux-qt-runtime.so.0 does not export $symbol" >&2; return 1; }
+	done
+}
+
+package() {
+	cd "$pkgname"
+	DESTDIR="$pkgdir" cmake --install build
+	install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE LICENSE-GPL
+}

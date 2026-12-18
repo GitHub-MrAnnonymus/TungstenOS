@@ -1,0 +1,18 @@
+Export the C entry points
+
+DQR_EXPORT is empty on Linux, so with -fvisibility=hidden (needed for clang CFI)
+dqr_main, dqr_version and dqr_git_revision would be hidden and dlsym would not find them.
+
+--- a/include/dux-qt-runtime/dux_qt_runtime.h	2026-12-18 19:20:15.385047687 +0100
++++ b/include/dux-qt-runtime/dux_qt_runtime.h	2026-12-18 19:20:15.418430546 +0100
+@@ -1,7 +1,9 @@
+ #pragma once
+ 
+ #if !defined(_WIN32)
+-#define DQR_EXPORT
++// Exported even when the rest is built with -fvisibility=hidden (CFI): the host
++// programs (dms, dfiles, dms-greeter) look these up with dlsym.
++#define DQR_EXPORT __attribute__((visibility("default")))
+ #elif defined(DQR_BUILD)
+ #define DQR_EXPORT __declspec(dllexport)
+ #else
