@@ -2079,6 +2079,8 @@ allow sysadm_t unlabeled_t:dir { getattr open read search relabelfrom };
 allow sysadm_t unlabeled_t:{ file lnk_file } { getattr relabelfrom };
 allow sysadm_t { user_home_t steam_data_t }:{ dir file lnk_file } { getattr relabelfrom relabelto };
 allow sysadm_t user_home_t:dir { open read search };
+# Then chown -R to the user, after the relabel (files from another system carry its UIDs).
+allow sysadm_t user_home_t:{ dir file lnk_file } setattr;
 # Steam's storage manager stats every disk to match libraries to drives (only stat, no
 # open); /mnt it only looks through, and game drives are not there.
 gen_require(`
