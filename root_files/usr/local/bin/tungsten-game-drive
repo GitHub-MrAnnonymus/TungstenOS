@@ -13,7 +13,10 @@
 set -euo pipefail
 BASE=/var/lib/tungsten-games
 MARK=x-tungsten.game-drive
-CONTEXT=system_u:object_r:steam_data_t
+# user_u, the SELinux user of TungstenOS logins: every new file on the drive gets the
+# mount's context, and refpolicy lets a process create files only under its own SELinux
+# user (with system_u, Steam could not create anything: "library folder not executable").
+CONTEXT=user_u:object_r:steam_data_t
 usage() { sed -n '6,8p' "$0" | sed 's/^# *//' >&2; exit 2; }
 need_root() { [ "$EUID" -eq 0 ] || { echo "run with run0" >&2; exit 1; }; }
 

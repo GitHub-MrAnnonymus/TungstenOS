@@ -2056,6 +2056,27 @@ allow { mount_t sysadm_t } { xattrfs noxattrfs }:filesystem relabelfrom;
 allow { mount_t sysadm_t } steam_data_t:filesystem { relabelfrom relabelto mount unmount remount getattr };
 allow steam_data_t self:filesystem associate;
 allow { tungsten_flatpak_t user_t } steam_data_t:filesystem getattr;
+allow user_t steam_data_t:dir watch;	# the file manager notices changes in a library
+# Drives from another system (no SELinux labels: unlabeled_t) that hold both files and
+# games: a root shell labels them once, files as home content and the Steam library as
+# steam_data_t (chcon -R), and they mount without context=. Relabeling from unlabeled_t
+# only to these two types; no other access to unlabeled files.
+gen_require(`
+	type user_home_t, unlabeled_t;
+')
+allow sysadm_t unlabeled_t:dir { getattr open read search relabelfrom };
+allow sysadm_t unlabeled_t:{ file lnk_file } { getattr relabelfrom };
+allow sysadm_t { user_home_t steam_data_t }:{ dir file lnk_file } { getattr relabelfrom relabelto };
+allow sysadm_t user_home_t:dir { open read search };
+# Steam's storage manager stats every disk to match libraries to drives (only stat, no
+# open); /mnt it only looks through, and game drives are not there.
+gen_require(`
+	type fixed_disk_device_t, mnt_t;
+')
+allow tungsten_flatpak_t fixed_disk_device_t:blk_file getattr;
+dontaudit tungsten_flatpak_t mnt_t:dir { getattr open read search };
+# Xwayland attaches the shared memory of X11 clients in Flatpaks (MIT-SHM: the Steam client).
+allow user_t tungsten_flatpak_t:shm { associate getattr read write unix_read unix_write };
 allow { init_t sysadm_t } steam_data_t:{ file lnk_file fifo_file sock_file } manage_file_perms;
 allow { init_t sysadm_t } steam_data_t:{ dir file lnk_file } { relabelfrom relabelto };
 # cp -a and mv keep the SELinux label (Steam moves its data around in ~/.var/app): a
@@ -2149,7 +2170,7 @@ gen_require(`
 	type chromium_t, pulseaudio_tmp_t, pulseaudio_xdg_config_t;
 ')
 allow chromium_t flatpak_content_t:dir { getattr open read search };
-allow chromium_t flatpak_content_t:file { getattr open read };
+allow chromium_t flatpak_content_t:file { getattr map open read };	# GTK maps icon-theme.cache
 allow chromium_t flatpak_content_t:lnk_file { getattr read };
 allow chromium_t { pulseaudio_tmp_t pulseaudio_xdg_config_t }:dir { getattr open read search };
 allow chromium_t pulseaudio_tmp_t:sock_file { getattr write };
