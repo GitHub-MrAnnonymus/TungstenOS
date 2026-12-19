@@ -92,7 +92,7 @@ TEXT_SECUREBOOT='This computer starts without checking that TungstenOS is the si
 text_rollback() {  # VERSION
   printf 'TungstenOS %s is older than a version this computer has already run, and holes fixed since then could be used against it, so it may not start.' "$1"
 }
-ACTION_ROLLBACK='Choose a newer version in the boot menu, or reinstall TungstenOS from a USB drive.'
+ACTION_ROLLBACK='Hold Space while the computer starts and choose a newer version in the boot menu, or reinstall TungstenOS from a USB drive.'
 TEXT_ROLLBACK_SETUP='This computer'"'"'s TPM keeps no record yet of the oldest TungstenOS version allowed to start, so an older version with known security holes could be put back on the disk and started instead of this one. That is expected right after installing TungstenOS or clearing the TPM. Otherwise someone removed the record, which takes access to the firmware settings or full control of TungstenOS.'
 TEXT_ROLLBACK_FOREIGN='The places in the TPM where TungstenOS keeps the record of the oldest version allowed to start are taken by something else, so rollback protection cannot be set up. TungstenOS never leaves them like this: another program or someone with full control of this computer did.'
 ROLLBACK=/usr/lib/tungsten/rollback

@@ -174,8 +174,12 @@ install -Dm644 "$BOOT" "$ESP/EFI/BOOT/BOOTX64.EFI"
 install -Dm444 "$UKI" "$ESP/EFI/Linux/${IMAGE_ID}_${VER}+3-0.efi"
 mkdir -p "$ESP/loader"
 # console-mode max: the menu would otherwise put the firmware console in text mode, often
-# 800x600, which simpledrm and Plymouth then inherit (/usr/lib/tungsten/loader-conf).
-printf 'timeout 3\nconsole-mode max\neditor no\n' > "$ESP/loader/loader.conf"
+# 800x600, which simpledrm and Plymouth then inherit. timeout menu-hidden: the menu shows
+# while Space is held at power-on; a shown menu leaves the screen black while the UKI loads
+# (both in /usr/lib/tungsten/loader-conf, with the marker that keeps it from changing them).
+printf 'timeout menu-hidden\nconsole-mode max\neditor no\n%s\n' \
+  '# timeout menu-hidden: hold Space at power-on for the boot menu (TungstenOS)' \
+  > "$ESP/loader/loader.conf"
 # VM images: a login on the serial port, which install/run-vm.sh connects to the host
 # terminal (copy and paste work there). Unsigned add-ons load only without Secure Boot.
 if [ "$VM" = 1 ]; then

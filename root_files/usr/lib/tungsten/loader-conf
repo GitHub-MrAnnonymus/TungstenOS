@@ -1,15 +1,40 @@
 #!/bin/bash
-# systemd-boot shows its menu (loader.conf "timeout 3") in the firmware's text console, which
-# many UEFI firmwares put at 800x600. simpledrm takes over that framebuffer, and Plymouth
-# skips a simpledrm device at 800x600 ("Skipping simpledrm device with mode 800x600"): it
-# waited out its device timeout and showed the text theme (grey, three dots). With
-# console-mode max the firmware console, the menu and the splash stay at the native
-# resolution. Installations from before this setting get it once
-# (tungsten-loader-conf.service); a console-mode the user set stays.
+# Settings in systemd-boot's loader.conf that installations from before them get once
+# (tungsten-loader-conf.service, every boot; each step changes nothing once done).
+#
+# console-mode max: systemd-boot shows its menu in the firmware's text console, which many
+# UEFI firmwares put at 800x600. simpledrm takes over that framebuffer, and Plymouth skips
+# a simpledrm device at 800x600 ("Skipping simpledrm device with mode 800x600"): it waited
+# out its device timeout and showed the text theme (grey, three dots). With console-mode
+# max the firmware console, the menu and the splash stay at the native resolution. A
+# console-mode the user set stays.
+#
+# timeout menu-hidden: the menu shows only while a key (Space) is held at power-on. A shown
+# menu clears the screen, which then stayed black while the firmware loaded the UKI (about
+# 5 seconds on raptor); hidden, the firmware logo stays until the splash. Replaces only the
+# "timeout 3" the installer wrote, once (the marker comment): a timeout the user sets later
+# stays.
 set -euo pipefail
+
+MENU_MARKER='# timeout menu-hidden: hold Space at power-on for the boot menu (TungstenOS)'
+
 ESP=$(bootctl --print-esp-path 2>/dev/null) || exit 0
 conf=$ESP/loader/loader.conf
 [ -f "$conf" ] || exit 0
-grep -q '^console-mode' "$conf" && exit 0
-printf 'console-mode max\n' >> "$conf"
-echo "added console-mode max to $conf"
+
+if ! grep -q '^console-mode' "$conf"; then
+  printf 'console-mode max\n' >> "$conf"
+  echo "added console-mode max to $conf"
+fi
+
+if ! grep -qxF "$MENU_MARKER" "$conf"; then
+  if grep -qx 'timeout 3' "$conf"; then
+    tmp=$(mktemp)
+    sed 's/^timeout 3$/timeout menu-hidden/' "$conf" > "$tmp"
+    printf '%s\n' "$MENU_MARKER" >> "$tmp"
+    # The ESP is FAT: no atomic rename over a file there worth relying on, so copy over.
+    cat "$tmp" > "$conf"
+    rm -f "$tmp"
+    echo "boot menu hidden in $conf (hold Space at power-on to show it)"
+  fi
+fi
