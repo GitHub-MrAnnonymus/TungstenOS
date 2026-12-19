@@ -67,8 +67,10 @@ add() {
   [ ! -e "$dir" ] || { echo "$dir exists already; choose another name" >&2; exit 1; }
 
   # exec: games run from here. nosuid, nodev: nothing else. nofail: a missing drive does
-  # not stop the boot.
-  local fstype=$type opts="exec,nosuid,nodev,nofail,x-systemd.device-timeout=10s,context=\"$CONTEXT\",$MARK"
+  # not stop the boot, which also does not wait for it. The device timeout covers drives
+  # that appear late: an encrypted drive's file system shows up only once crypttab has
+  # unlocked it (with 10 s, two of three drives on raptor were given up on).
+  local fstype=$type opts="exec,nosuid,nodev,nofail,x-systemd.device-timeout=90s,context=\"$CONTEXT\",$MARK"
   case $type in
     ext2|ext3|ext4|btrfs|xfs|f2fs) owned=1 ;;
     ntfs|ntfs3) fstype=ntfs3; owned=0; opts+=",uid=$uid,gid=$gid,umask=077,windows_names" ;;
