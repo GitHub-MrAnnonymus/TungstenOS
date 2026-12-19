@@ -8,10 +8,11 @@
 # boot, once those are gone. The firmware checks the KEK signature itself and refuses
 # updates for another key hierarchy (e.g. development keys).
 #
-# It also replaces systemd-boot on the ESP when it is signed with another key than this
-# image's (after a db key rotation): bootctl update only installs newer versions, so the
-# old signature would otherwise stay until the next systemd release, and the revocation
-# of the old key would wait for it.
+# It also replaces systemd-boot on the ESP (and bootctl's fallback copy of the previous
+# version) when it is signed with another key than this image's (after a db key
+# rotation): bootctl update only installs newer versions, so the old signature would
+# otherwise stay until the next systemd release, and the revocation of the old key would
+# wait for it.
 # State for Tungsten Guard: /var/lib/tungsten/secureboot-updates.json
 set -uo pipefail
 UPD=/usr/share/tungsten/secureboot-updates
@@ -81,7 +82,11 @@ refresh_bootloader() {
 }
 
 if [ -f "$IMAGE_CERT" ] && signed_with_image_key "$IMAGE_BOOTLOADER"; then
-  for esp_file in "$ESP"/EFI/systemd/systemd-bootx64.efi "$ESP"/EFI/BOOT/BOOTX64.EFI; do
+  # bootctl update keeps the previous systemd-boot as systemd-boot-fallbackx64.efi (with
+  # its own firmware boot entry): after a key rotation it still carries the old signature.
+  for esp_file in "$ESP"/EFI/systemd/systemd-bootx64.efi \
+                  "$ESP"/EFI/systemd/systemd-boot-fallbackx64.efi \
+                  "$ESP"/EFI/BOOT/BOOTX64.EFI; do
     if [ -f "$esp_file" ]; then
       refresh_bootloader "$esp_file"
     fi
