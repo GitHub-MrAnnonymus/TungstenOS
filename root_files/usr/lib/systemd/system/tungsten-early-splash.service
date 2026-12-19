@@ -1,0 +1,15 @@
+# In the initrd, for machines that opted in (tungsten-early-splash on): Plymouth uses the
+# firmware framebuffer (simpledrm) at once instead of waiting for the GPU driver. Changes
+# only the unpacked initramfs in memory, never the signed UKI. Only the presence of the EFI
+# variable counts; its content is never read.
+[Unit]
+Description=Boot splash on the firmware framebuffer (opted in)
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+ConditionPathExists=/sys/firmware/efi/efivars/TungstenEarlySplash-6b3b6d0e-2f53-4a43-9a4e-3c1f0d7e5b21
+Before=plymouth-start.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash -c 'printf "UseSimpledrm=1\\n" >> /etc/plymouth/plymouthd.conf'

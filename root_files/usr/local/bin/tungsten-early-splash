@@ -1,0 +1,56 @@
+#!/bin/bash
+# Boot splash on the firmware framebuffer as soon as Plymouth starts, instead of waiting for
+# the GPU driver (the kernel command line in build.sh explains the wait). For machines whose
+# driver loads slowly (amdgpu on an RX 6650 XT: about 9 s of black screen) and that unlock
+# the disk with the TPM: the screen blanks once when the driver takes over, which would
+# interrupt a passphrase being typed. Kept in an EFI variable that the initramfs reads
+# (tungsten-early-splash.service), as the UKI is the same on every machine.
+#
+#        tungsten-early-splash          shows whether it is on
+#   run0 tungsten-early-splash on|off   from the next boot
+set -euo pipefail
+
+VARIABLE=/sys/firmware/efi/efivars/TungstenEarlySplash-6b3b6d0e-2f53-4a43-9a4e-3c1f0d7e5b21
+
+require_root() {
+  if [ "$EUID" -ne 0 ]; then
+    echo "run with run0" >&2
+    exit 1
+  fi
+}
+
+show_status() {
+  if [ -e "$VARIABLE" ]; then
+    echo "early splash: on (the splash starts on the firmware framebuffer)"
+  else
+    echo "early splash: off (the splash waits for the GPU driver)"
+  fi
+}
+
+case ${1:-status} in
+  status)
+    show_status ;;
+  on)
+    require_root
+    if [ ! -d "${VARIABLE%/*}" ]; then
+      echo "no EFI variables: not booted with UEFI" >&2
+      exit 1
+    fi
+    if [ ! -e "$VARIABLE" ]; then
+      # Attributes (non-volatile, boot service, runtime access), then one byte: only the
+      # presence of the variable counts.
+      printf '\x07\x00\x00\x00\x01' > "$VARIABLE"
+    fi
+    show_status ;;
+  off)
+    require_root
+    if [ -e "$VARIABLE" ]; then
+      # efivarfs keeps variables immutable; root may lift that to delete one.
+      chattr -i "$VARIABLE"
+      rm -f "$VARIABLE"
+    fi
+    show_status ;;
+  *)
+    sed -n '9,10p' "$0" | sed 's/^# *//' >&2
+    exit 2 ;;
+esac

@@ -19,6 +19,11 @@ build() {
     add_symlink /etc/systemd/system/sysinit.target.wants/tungsten-boot-warning.service \
         /usr/lib/systemd/system/tungsten-boot-warning.service
 
+    # The splash on the firmware framebuffer, on machines that opted in (tungsten-early-splash)
+    add_systemd_unit tungsten-early-splash.service
+    add_symlink /etc/systemd/system/sysinit.target.wants/tungsten-early-splash.service \
+        /usr/lib/systemd/system/tungsten-early-splash.service
+
     # Rollback protection (boot-warning runs rollback check, and provision once the user
     # agrees): the script, the PCR key and base policy from build.sh, this version's epoch,
     # and the TPM tools it uses. The TPM tools load their TCTI with dlopen().
