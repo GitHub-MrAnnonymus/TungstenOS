@@ -192,7 +192,8 @@ jobs:
           # version is dropped), so building them again would only cost time. This also
           # catches up on a package whose earlier build failed.
           gh release view packages --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' > /tmp/published || : > /tmp/published
-          order=(trivalent hardened_malloc greetd-dms-greeter usbguard-notifier quickshell dux-qt-runtime no_rlimit_as
+          # Packages that depend on another one here come after it (install_built below).
+          order=(trivalent hardened_malloc usbguard-notifier quickshell dux-qt-runtime greetd-dms-greeter no_rlimit_as
                  qtengine ttf-manrope gvisor visorbox oh-my-posh fzf-tab dux-files dux-search aquamarine hyprland oo7 ipkvm-os-services zstd)
           build=()
           for d in "${order[@]}"; do
@@ -208,20 +209,29 @@ jobs:
           printf '%s\n' "${build[@]}" > /tmp/build-list
           sudo --preserve-env=GH_TOKEN,GITHUB_REPOSITORY -u builder bash -euo pipefail <<'EOF'
           mapfile -t build < /tmp/build-list
+
+          # Installs a dependency that is not in Arch's repositories, so makepkg -s finds
+          # it: this run's build, or the published package.
+          install_built() {
+            local name=$1
+            local built=(packages/"$name"/"$name"-[0-9]*.pkg.tar.zst)
+            if [ -e "${built[0]}" ]; then
+              sudo pacman -U --noconfirm "${built[@]}"
+              return
+            fi
+            mkdir -p "/tmp/$name"
+            gh release download packages --repo "$GITHUB_REPOSITORY" \
+              --dir "/tmp/$name" --pattern "$name-[0-9]*.pkg.tar.zst"
+            sudo pacman -U --noconfirm /tmp/"$name"/*.pkg.tar.zst
+          }
+
           for d in "${build[@]}"; do
             [ -n "$d" ] || continue
             case $d in
               usbguard-notifier) gpg --batch --import packages/usbguard-notifier/*.asc ;;
               zstd) gpg --batch --import packages/zstd/keys/pgp/*.asc ;;
-              visorbox)
-                # visorbox depends on gvisor: this run's build, or the published package.
-                if ls packages/gvisor/*.pkg.tar.zst >/dev/null 2>&1; then
-                  sudo pacman -U --noconfirm packages/gvisor/*.pkg.tar.zst
-                else
-                  mkdir -p /tmp/gvisor && gh release download packages --repo "$GITHUB_REPOSITORY" \
-                    --dir /tmp/gvisor --pattern 'gvisor-[0-9]*.pkg.tar.zst'
-                  sudo pacman -U --noconfirm /tmp/gvisor/*.pkg.tar.zst
-                fi ;;
+              visorbox) install_built gvisor ;;
+              greetd-dms-greeter | dux-files) install_built dux-qt-runtime ;;
             esac
             (cd "packages/$d" && makepkg -s --noconfirm)
           done
