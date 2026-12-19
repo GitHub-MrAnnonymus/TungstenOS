@@ -2,9 +2,9 @@
 # Tags are unsigned: pinned by commit.
 
 pkgname=dux-files
-pkgver=2.1.2
-_commit=994e99772f78e52dc4b8cb9b947c95159252be10  # tag v2.1.2
-pkgrel=2
+pkgver=2.2.1
+_commit=0e890cf117fd5ab823d6fc5ab5e68c486696cd78  # tag v2.2.1
+pkgrel=1
 pkgdesc='Dux Files: file manager and portal file chooser in the Dux Shell style'
 arch=(x86_64)
 url='https://github.com/duxlabs-dev/dux-files'
