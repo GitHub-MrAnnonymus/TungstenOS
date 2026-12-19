@@ -1,8 +1,8 @@
 # Built from source; upstream publishes only unsigned binaries.
 
 pkgname=greetd-dms-greeter
-pkgver=2.2.0
-_commit=63c93bb9148534ec6d99738374c5fad318ecaca9  # tag v2.2.0
+pkgver=2.2.1
+_commit=277dc5f5f8c76681e2ff7c2a1e6829b8dd374c02  # tag v2.2.1
 pkgrel=1
 pkgdesc='Greetd login screen with the Dank Material aesthetic'
 arch=(x86_64)
