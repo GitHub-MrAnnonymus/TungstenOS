@@ -159,6 +159,13 @@ optional_policy(`
 	allow user_gkeyringd_t chromium_t:fd use;
 	allow user_gkeyringd_t chromium_t:fifo_file write;
 	allow user_t chromium_t:fd use;
+	# The clipboard between the browser and Flatpak apps: a paste hands the receiver's pipe
+	# through the compositor to the app that copied, which writes into it (refused:
+	# Trayscale quit when its address was pasted into the browser).
+	allow tungsten_flatpak_t chromium_t:fd use;
+	allow tungsten_flatpak_t chromium_t:fifo_file { getattr write };
+	allow chromium_t tungsten_flatpak_t:fd use;
+	allow chromium_t tungsten_flatpak_t:fifo_file { getattr write };
 	# fontconfig (in the browser) tries to write its cache to ~/.cache/fontconfig; the
 	# system cache is enough, the browser keeps nothing there.
 	dontaudit chromium_t xdg_cache_t:file create;
