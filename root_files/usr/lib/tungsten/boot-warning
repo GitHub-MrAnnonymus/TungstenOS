@@ -116,10 +116,31 @@ secureboot_off() {
   [ "$(tail -c 1 "$SECUREBOOT" | tr -d '\0')" != $'\001' ]
 }
 
+# Waits until a GPU driver has taken over the screen, at most 15 s (Plymouth's DeviceTimeout,
+# after which it uses the firmware framebuffer). Plymouth keeps a warning and shows it once
+# a display appears, so the screens that wait for Enter need no wait; a countdown would run
+# out unseen (amdgpu on an RX 6650 XT was ready about 9 s after Plymouth started).
+wait_for_display() {
+  local card line
+  for _ in $(seq 150); do
+    for card in /sys/class/drm/card*; do
+      [ -r "$card/device/uevent" ] || continue
+      while read -r line; do
+        case $line in
+          DRIVER=simple-framebuffer|DRIVER=efidrm|DRIVER=vesadrm) ;;   # firmware framebuffer
+          DRIVER=*) return 0 ;;
+        esac
+      done < "$card/device/uevent"
+    done
+    sleep 0.1
+  done
+}
+
 # The amber screen: SECONDS counting down, Space pauses (then Enter continues), Enter
 # continues at once.
 countdown_secureboot() {
   local total=10 left key keyfile pid
+  wait_for_display
   keyfile=$(mktemp)
   wait_key $' \n' > "$keyfile" &
   pid=$!
