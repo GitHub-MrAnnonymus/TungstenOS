@@ -1091,6 +1091,10 @@ manage_files_pattern(tungsten_flatpak_t, tungsten_flatpak_tmpfs_t, tungsten_flat
 # bundle their own Qt (Quickshell in DankCalendar) need it like execmem above.
 allow tungsten_flatpak_t tungsten_flatpak_tmpfs_t:file { execute execmod map };
 fs_tmpfs_filetrans(tungsten_flatpak_t, tungsten_flatpak_tmpfs_t, file)
+# Huge-page memory (memfd_create with MFD_HUGETLB lives on the kernel's hugetlbfs): CS2
+# maps it for its heap. Not executable.
+gen_require(` type hugetlbfs_t; ')
+allow tungsten_flatpak_t hugetlbfs_t:file { getattr read write map };
 
 # The host bits the sandbox sees: hardened_malloc from /run/host/usr, locale, fonts,
 # network configuration, /proc and /sys information, randomness, the GPU.
