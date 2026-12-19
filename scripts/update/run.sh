@@ -42,6 +42,18 @@ open_pr() {
   git checkout -q "$BRANCH"
 }
 
+# The package is up to date on the branch (updated by hand, or the pull request was
+# merged another way): an open pull request for it only offers a stale change.
+close_superseded_pr() {
+  local name=$1 b=auto/$1
+  if ! gh pr view "$b" --json state -q .state 2>/dev/null | grep -qx OPEN; then
+    return 0
+  fi
+  gh pr close "$b" --delete-branch \
+    --comment "Superseded: $name is already up to date on $BRANCH." >/dev/null
+  echo "  closed superseded pull request: $b"
+}
+
 run() {
   local name=$1 out rc=0 report
   shift
@@ -49,7 +61,11 @@ run() {
   out=$(REPORT=$report GNUPGHOME=$(mktemp -d) "$@") || rc=$?
   echo "$name: ${out:-no output} (exit $rc)"
   if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
-    [ "$rc" -eq 0 ] || [ "$rc" -eq 10 ] || failed+=("$name")
+    if [ "$rc" -eq 0 ]; then
+      close_superseded_pr "$name"
+    elif [ "$rc" -ne 10 ]; then
+      failed+=("$name")
+    fi
     return 0
   fi
   local body; body=$( [ -s "$report" ] && cat "$report" || echo "$out" )
