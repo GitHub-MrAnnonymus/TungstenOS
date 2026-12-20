@@ -85,7 +85,7 @@ PACKAGES=(
   # Nerd Font icons only (fontconfig falls back to it): fastfetch themes, oh-my-posh prompts
   ttf-nerd-fonts-symbols-mono
   pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol qt6-multimedia-ffmpeg
-  oo7 gcr wl-clipboard grim slurp libnotify xdg-utils udiskie  # oo7: Secret Service (Rust); gcr: its password prompt
+  oo7 gcr wl-clipboard grim slurp libnotify xdg-utils udiskie ddcutil # oo7: Secret Service (Rust); gcr: its password prompt
   power-profiles-daemon trivalent android-tools tailscale  # Bazaar: a Flatpak (default-flatpaks)
   sequoia-chameleon-gnupg  # update signatures checked with Sequoia (/usr/lib/tungsten/sq/gpg)
   github-cli  # build provenance of updates checked with gh attestation verify (/usr/lib/tungsten/provenance)
