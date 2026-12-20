@@ -2321,6 +2321,19 @@ optional_policy(`
 	filetrans_pattern(user_t, xdg_data_t, wireplumber_home_t, dir, "wireplumber")
 ')
 
+# Bluetooth audio: when a headset connects, bluetoothd passes WirePlumber the audio socket
+# over D-Bus (MediaTransport1.Acquire for A2DP/LE Audio, Profile1.NewConnection for the
+# HFP/HSP control channel). Without these the device connects but has no profile or codec.
+# The native HFP/HSP backend also opens its own SCO sockets for call audio.
+optional_policy(`
+	gen_require(`
+		type bluetooth_t;
+	')
+	allow wireplumber_t bluetooth_t:fd use;
+	allow wireplumber_t bluetooth_t:bluetooth_socket rw_socket_perms;
+	allow wireplumber_t self:bluetooth_socket create_stream_socket_perms;
+')
+
 # tungsten-steam.conf links Steam's data paths under ~/.var/app; before any Flatpak app ran,
 # ~/.var does not exist and is not created here. The links follow at the next login.
 dontaudit user_systemd_tmpfiles_t user_home_dir_t:dir write;
