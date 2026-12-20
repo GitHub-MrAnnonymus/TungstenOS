@@ -16,7 +16,7 @@ gen_require(`
 	type sysctl_kernel_t, sysctl_vm_t, sysctl_vm_overcommit_t;
 	type usbguard_t, systemd_pcrphase_t, user_systemd_t, user_t, systemd_homework_t;
 	type systemd_hostnamed_t, var_lib_t, security_t, xdm_tmp_t, systemd_homed_record_t;
-	type user_runtime_t, usbguard_tmpfs_t, fsadm_run_t, fuse_device_t;
+	type user_runtime_t, usbguard_tmpfs_t, fsadm_run_t, fuse_device_t, i2c_device_t;
 ')
 
 # User and group lookups through nss-systemd (homed, userdbd, nsresourced varlink sockets)
@@ -194,6 +194,11 @@ allow user_t user_runtime_t:sock_file write;
 allow user_t fuse_device_t:chr_file { getattr ioctl open read write };
 fs_mount_fusefs(user_t)
 fs_unmount_fusefs(user_t)
+
+# ddcutil (DDC/CI monitor brightness from the shell) on /dev/i2c-*. The type covers every
+# i2c bus, SMBus included; DAC still limits the user to the GPU's DDC buses, which
+# 60-ddcutil-i2c.rules tags uaccess (ACL for the seat user, nodes stay root:root 0660).
+allow user_t i2c_device_t:chr_file { getattr ioctl open read write };
 
 # lspci (GPU detection in Trivalent and others) reads modules.softdep.
 modutils_read_module_deps(user_t)
