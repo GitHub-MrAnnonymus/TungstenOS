@@ -57,12 +57,25 @@ bt_off() {
   done
 }
 
+# Keeps adapters pairable, which in the kernel is also "bondable": when not bondable, every
+# pairing (even one started here) is done without bonding, no link key is stored, and the
+# device is rejected after Bluetooth is turned off ("Rejected connection from !bonded
+# device"). bluetoothd starts with it off and the shell does not turn it on (GNOME and KDE
+# do). New devices still need the shell's agent to accept them; Discoverable stays off.
+bt_pairable() {
+  local a
+  for a in $(bt_objects | jq -r '.data[0] | to_entries[] | select(.value["org.bluez.Adapter1"].Pairable.data == false) | .key' 2>/dev/null); do
+    busctl set-property org.bluez "$a" org.bluez.Adapter1 Pairable b true
+  done
+}
+
 mins() { if (( $1 % 60 == 0 )); then echo "$(( $1 / 60 )) min"; else echo "$1 s"; fi; }
 
 wifi_since=0 bt_since=0
 while :; do
   load
   now=$(date +%s)
+  bt_pairable
 
   if [ "$(wifi_state)" = idle ] && (( WIFI_TIMEOUT > 0 )); then
     (( wifi_since > 0 )) || wifi_since=$now
