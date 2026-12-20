@@ -75,7 +75,7 @@ PACKAGES=(
 
   # Desktop
   plymouth greetd greetd-dms-greeter flatpak
-  hyprland uwsm xdg-desktop-portal-hyprland xdg-desktop-portal-gtk dux-shell quickshell qtengine
+  hyprland uwsm xdg-desktop-portal-hyprland xdg-desktop-portal-gtk dux-shell qtengine
   dux-qt-runtime  # Dux Shell, Dux Files and the greeter load it since 2.2.0 (packages/dux-qt-runtime)
   matugen polkit alacritty zsh dux-files dux-search nwg-look adw-gtk-theme kdeconnect papirus-icon-theme
   # zsh (/etc/skel/.zshrc): plugins and prompt from the image, not downloaded into homes
@@ -144,11 +144,8 @@ PY
 
 arch-chroot "$WORKDIR" /bin/bash -c 'mkdir -p /usr/share/tungstenos && arch-repro-status > /usr/share/tungstenos/arch-repro-status-report.txt 2>&1 || :'
 
-# Quickshell must be the [tungsten] build: Arch's crashes under hardened_malloc (use-after-free,
-# quickshell issue #947). Fail if a newer Arch release replaced it.
-pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten quickshell .*\[installed' >/dev/null \
-  || { echo "quickshell is not the patched [tungsten] build; update packages/quickshell" >&2; exit 1; }
-# Dux Shell 2.2.0 and later do not start without it: only [tungsten] has it.
+# Dux Shell 2.2.0 and later do not start without it. Arch has it too since 2026-12-19, but
+# only the [tungsten] build has CFI and the fixes in packages/dux-qt-runtime.
 pacman --config "$PACMAN_CONF" --root "$WORKDIR" -Sl tungsten | grep -c '^tungsten dux-qt-runtime .*\[installed' >/dev/null \
   || { echo "dux-qt-runtime is not installed from [tungsten]; check packages/dux-qt-runtime" >&2; exit 1; }
 # Hyprland too: Arch's lowers "max bpc" on its first commit, a full modeset that blanks the

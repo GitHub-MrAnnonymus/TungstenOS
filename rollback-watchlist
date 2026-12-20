@@ -101,7 +101,7 @@ wireplumber
 # Desktop
 hyprland
 aquamarine
-quickshell
+dux-qt-runtime
 greetd*
 qt6-base
 qt6-declarative

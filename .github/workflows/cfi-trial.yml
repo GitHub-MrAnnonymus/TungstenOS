@@ -1,6 +1,6 @@
 name: CFI trial
 
-# Builds packages/hyprland or packages/quickshell with Clang CFI (TUNGSTEN_CFI in its
+# Builds packages/hyprland or packages/dux-qt-runtime with Clang CFI (TUNGSTEN_CFI in its
 # PKGBUILD) as a workflow artifact only: never published to the [tungsten] repository, never
 # in an image. For a look at the build or its size; the diagnose runs themselves go through
 # one experimental image with the diagnose mode as the PKGBUILD's default (failed checks in
@@ -12,8 +12,8 @@ on:
       package:
         description: package to build
         type: choice
-        options: [hyprland, quickshell, ipkvm-os-services]
-        default: quickshell
+        options: [hyprland, dux-qt-runtime, ipkvm-os-services]
+        default: dux-qt-runtime
       mode:
         description: diagnose (report and keep running) or trap (stop on a failed check)
         type: choice

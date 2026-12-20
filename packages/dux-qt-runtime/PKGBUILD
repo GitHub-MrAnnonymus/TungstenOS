@@ -1,15 +1,16 @@
 # Dux Labs' fork of Quickshell as a shared library (libdux-qt-runtime.so.0). Since 2.2.0,
 # Dux Shell (dms), Dux Files (dfiles) and the greeter (dms-greeter) load it with dlopen
-# instead of running quickshell; without it they do not start (Arch's dux-shell 2.2.0-1
-# depends on quickshell instead). Built from source; tags are unsigned: pinned by commit.
+# instead of running quickshell; without it they do not start. Arch packages it too since
+# 2026-12-19, without CFI or the network fix: this build replaces the separate Quickshell
+# TungstenOS shipped until then. Built from source; tags are unsigned: pinned by commit.
 #
-# The fork already has the hyprland/ipc use-after-free fix that packages/quickshell patches
-# in (upstream #1538, issue #947); the network module's fix is carried over from there.
+# The fork already has the hyprland/ipc use-after-free fix (upstream #1538, issue #947)
+# that crashed Quickshell under hardened_malloc; the network module's fix is ours.
 # It uses Qt's private API, so it must be rebuilt for every Qt minor release:
 # scripts/update/qt-rebuild.sh updates _qtver and pkgrel.
 #
-# Clang control-flow integrity (CFI), as in packages/quickshell (same exemptions, same
-# source paths):
+# Clang control-flow integrity (CFI), with the exemptions in cfi-ignorelist.txt (written
+# for Quickshell; the fork keeps its source paths):
 #   TUNGSTEN_CFI=trap      a failed check stops the program (the default)
 #   TUNGSTEN_CFI=diagnose  every failed check is printed and the program keeps running
 #   TUNGSTEN_CFI=          GCC build without CFI
@@ -97,8 +98,7 @@ build() {
 		-D CMAKE_INSTALL_LIBDIR=lib
 		-D DISTRIBUTOR='TungstenOS'
 		-D GIT_REVISION="v$pkgver"
-		# As packages/quickshell (CRASH_REPORTER=Off): no crash handler that re-executes
-		# the program and writes dumps.
+		# No crash handler that re-executes the program and writes dumps.
 		-D CRASH_HANDLER=OFF
 	)
 	if [ -n "${TUNGSTEN_CFI:-}" ]; then

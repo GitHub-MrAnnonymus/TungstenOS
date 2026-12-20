@@ -30,7 +30,7 @@ TungstenOS is an image-based, verified-boot desktop operating system built from 
 | Privileges | No setuid or setgid binaries; administration through `run0` and polkit with a separate administrator account that cannot log in at the login screen |
 | Password guessing | 3 failed attempts lock an account for 10 minutes (`pam_faillock`), every failure waits 3 seconds, and systemd-homed allows at most 10 password checks per 5 minutes per account, also across reboots |
 | Kernel | Linux stable with selected [linux-hardened](https://github.com/anthraxx/linux-hardened) patches, built with Clang (kCFI), reduced attack surface and lockdown in confidentiality mode |
-| Desktop | The compositor (Hyprland) and the shell (Quickshell, which runs Dux Shell, Dux Files and the login screen) are built with Clang control-flow integrity in trap mode: an indirect or virtual call to anything but a function or class of the expected type stops the program instead of running chosen code |
+| Desktop | The compositor (Hyprland) and the shell runtime (dux-qt-runtime, a Quickshell fork that runs Dux Shell, Dux Files and the login screen) are built with Clang control-flow integrity in trap mode: an indirect or virtual call to anything but a function or class of the expected type stops the program instead of running chosen code |
 | Disk encryption | LUKS2 bound to the TPM through a signed PCR 11 policy valid only in the initrd, plus a systemd-pcrlock policy for firmware, Secure Boot and bootloader (optional PIN); the TPM rate-limits PIN guesses and its lockout cannot be reset; each home is a separate systemd-homed LUKS image |
 | Memory allocator | GrapheneOS [hardened_malloc](https://github.com/GrapheneOS/hardened_malloc), preloaded into every process (`/etc/ld.so.preload`), with [no_rlimit_as](https://github.com/HastD/no_rlimit_as) so address-space limits cannot break it; also preloaded into Flatpak apps |
 | Peripherals | USBGuard blocks unknown USB devices; IOMMU enforced; Thunderbolt and about 760 unused or risky kernel modules blocked |
@@ -128,7 +128,7 @@ Builds run on GitHub Actions.
 | `components/` | System extensions: packages, units and files under `/usr` |
 | `root_files/` | Files copied into every image; `etc/skel` holds the default user configuration |
 | `kernel/` | `linux-tungsten` package: PKGBUILD, config fragment and vendored linux-hardened patches |
-| `packages/` | SELinux userspace builder and PKGBUILDs for Trivalent, hardened_malloc, dms-greeter, usbguard-notifier, erofs-utils, no_rlimit_as and a patched Quickshell |
+| `packages/` | SELinux userspace builder and PKGBUILDs for Trivalent, hardened_malloc, dms-greeter, usbguard-notifier, erofs-utils, no_rlimit_as and the Dux Quickshell runtime |
 | `selinux/` | Local SELinux policy module |
 | `keys/` | Public signing keys, Secure Boot key tooling and vendored Microsoft certificates |
 | `install/` | Installer ISO with the live system, disk installer and Secure Boot enrollment |
