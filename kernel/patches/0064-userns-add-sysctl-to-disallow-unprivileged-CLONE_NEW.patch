@@ -41,7 +41,7 @@ index e38d9e6..a4507db 100644
  {
  	return &init_user_ns;
 diff --git a/kernel/fork.c b/kernel/fork.c
-index b203255..a41271d 100644
+index 74131c1..67f5867 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -85,6 +85,7 @@

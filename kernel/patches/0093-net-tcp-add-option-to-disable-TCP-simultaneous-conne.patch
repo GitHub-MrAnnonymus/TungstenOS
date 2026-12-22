@@ -63,10 +63,10 @@ index 156d1d5..f81a608 100644
  	If enabled, provide RFC2861 behavior and time out the congestion
  	window after an idle period.  An idle period is defined at
 diff --git a/include/net/tcp.h b/include/net/tcp.h
-index 05d02e1..f8aee25 100644
+index 4a1d3fe..e53a9c3 100644
 --- a/include/net/tcp.h
 +++ b/include/net/tcp.h
-@@ -285,6 +285,7 @@ static_assert((1 << ATO_BITS) > TCP_DELACK_MAX);
+@@ -292,6 +292,7 @@ static_assert((1 << ATO_BITS) > TCP_DELACK_MAX);
  /* sysctl variables for tcp */
  extern int sysctl_tcp_max_orphans;
  extern long sysctl_tcp_mem[3];
@@ -126,7 +126,7 @@ index bf193e7..7db2683 100644
  
  static const struct ctl_table ipv4_net_table[] = {
 diff --git a/net/ipv4/tcp_input.c b/net/ipv4/tcp_input.c
-index 7de019e..7685cb8 100644
+index 9cbdbab..16425e4 100644
 --- a/net/ipv4/tcp_input.c
 +++ b/net/ipv4/tcp_input.c
 @@ -85,6 +85,7 @@
@@ -137,7 +137,7 @@ index 7de019e..7685cb8 100644
  
  #define FLAG_DATA		0x01 /* Incoming frame contained data.		*/
  #define FLAG_WIN_UPDATE		0x02 /* Incoming ACK was a window update.	*/
-@@ -7071,7 +7072,7 @@ consume:
+@@ -7080,7 +7081,7 @@ consume:
  		SKB_DR_SET(reason, TCP_RFC7323_PAWS);
  		goto discard_and_undo;
  	}

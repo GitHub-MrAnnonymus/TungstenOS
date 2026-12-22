@@ -98,7 +98,7 @@ index 4808359..7f4bb1a 100644
  ===================
  
 diff --git a/drivers/tty/tty_io.c b/drivers/tty/tty_io.c
-index 9b171da..a0671df 100644
+index 413e13a..b3156ae 100644
 --- a/drivers/tty/tty_io.c
 +++ b/drivers/tty/tty_io.c
 @@ -2232,6 +2232,7 @@ static int tty_fasync(int fd, struct file *filp, int on)

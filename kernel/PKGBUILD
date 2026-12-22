@@ -2,7 +2,7 @@
 # NVIDIA modules are built here so they are signed with this build's module key.
 
 pkgbase=linux-tungsten
-pkgver=7.3.9
+pkgver=7.3.10
 _nvver=620.85.02
 pkgrel=1
 pkgdesc='TungstenOS kernel (Linux + selected linux-hardened patches, SELinux)'
@@ -26,7 +26,7 @@ validpgpkeys=(
   ABAF11C65A2970B130ABE3C479BE3E4300411886  # Linus Torvalds
   647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
 )
-sha256sums=('0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae'
+sha256sums=('42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1'
             'SKIP'
             'b171c7beec88454b472cb8e001e79f146163b17e6a4f3217f54f609517d3b892'
             'SKIP'
