@@ -25,6 +25,12 @@ src:*/pipewire-0.3/pipewire/*
 fun:*LogManager14filterCategory*
 fun:*11DropEmitter4call*
 #
+# From the first dux-qt-runtime diagnose run on raptor (2026-12-24): std::any calls the
+# manager function stored with its value, which is in another library when the value was
+# made there.
+[cfi-icall]
+src:*/c++/*/any
+#
 # Base-to-derived casts the check rejects although nothing is accessed through them:
 # - QObject::destroyed handlers cast the dying object back to its own type only to remove
 #   the pointer from a list (marked NOLINT upstream). By then the derived destructors have
@@ -42,3 +48,9 @@ fun:*11PwLinkGroup13onLinkRemoved*
 fun:*12MprisWatcher17onPlayerDestroyed*
 fun:*30HyprlandToplevelMappingManager19onToplevelDestroyed*
 fun:*11ObjectModel*13emptyInstance*
+#
+# From the same raptor run: calls on the ObjectModel<void> that emptyInstance hands out as
+# an ObjectModel<T> (QsMenuEntry::children for the tray menus). ObjectModel<T> adds no
+# members, so the calls only reach UntypedObjectModel.
+[cfi-nvcall]
+type:ObjectModel*

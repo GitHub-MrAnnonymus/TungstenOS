@@ -17,7 +17,7 @@
 # All modules link into the one library, so the checks see every class it defines; the
 # host programs call it only through the exported C entry points.
 
-# TEMPORARY: one experimental build with the CFI trial in diagnose mode, to find the failed
+# TEMPORARY: experimental builds with the CFI trial in diagnose mode, to find the failed
 # checks that stopped dms with SIGILL on raptor (2026-12-21 to 12-24; failed checks go to the
 # journal under dms.service, the shell keeps running). Revert after the test; do not promote
 # this build to stable.
@@ -28,7 +28,7 @@
 pkgname=dux-qt-runtime
 pkgver=0.4.89
 _commit=e2db87ee9595f980c1bdac33b905aab0bddfb333  # tag v0.4.89
-pkgrel=1
+pkgrel=2
 _qtver=6.12
 pkgdesc='Dux Labs Quickshell runtime as a shared library (Dux Shell, Dux Files, the greeter)'
 arch=(x86_64)
@@ -67,7 +67,7 @@ source=("git+$url.git#commit=${_commit}"
 sha256sums=('SKIP'
             'f86e8fc620ae809941ee230474f9a21d924fd3e9eddefa4a11f4f00e3c3df7c0'
             'eee33a5dbf87eb1c6d7e10b2f1fa726694da0e7c32ce7ea562073343a1cf7f7a'
-            '435270fbef51c6a063ce57ff09cc197a410a4d259a39184dc6f4945dc3b4d80e')
+            'db353350c0c88b75d82d1ff238e59de9bf7d9c01221875ef9fab451ccb060327')
 
 if [ -n "${TUNGSTEN_CFI:-}" ]; then
 	makedepends+=(clang lld llvm compiler-rt)
