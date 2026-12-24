@@ -17,6 +17,12 @@
 # All modules link into the one library, so the checks see every class it defines; the
 # host programs call it only through the exported C entry points.
 
+# TEMPORARY: one experimental build with the CFI trial in diagnose mode, to find the failed
+# checks that stopped dms with SIGILL on raptor (2026-12-21 to 12-24; failed checks go to the
+# journal under dms.service, the shell keeps running). Revert after the test; do not promote
+# this build to stable.
+: "${TUNGSTEN_CFI:=diagnose}"
+
 : "${TUNGSTEN_CFI=trap}"
 
 pkgname=dux-qt-runtime
