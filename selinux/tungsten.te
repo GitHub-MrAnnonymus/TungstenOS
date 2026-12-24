@@ -1757,6 +1757,31 @@ dontaudit tungsten_pika_t { tungsten_trivalent_profile_t systemd_homed_record_t 
 dontaudit tungsten_pika_t { tungsten_trivalent_profile_t systemd_homed_record_t }:{ file lnk_file } { getattr open read };
 dontaudit tungsten_pika_t user_home_dir_t:dir write;
 dontaudit tungsten_pika_t { flatpak_exec_data_t steam_data_t }:dir { open read };
+# Data drives mounted under /mnt whose files carry home labels (user_home_t, as after
+# chcon on /mnt/data): Pika may pass through /mnt to reach them and back them up, and its
+# file chooser may show them. It may not list /mnt itself, and the drives' other labels
+# stay unreadable.
+gen_require(`
+	type mnt_t, root_t, lost_found_t;
+')
+allow tungsten_pika_t mnt_t:dir { getattr search };
+# The file chooser watches / and stats what is there (/lost+found); GTK and Mesa try to make
+# ~/.cache/gtk-4.0 and radv_builtin_shaders, a speedup only (see xdg_cache_t:file above).
+# Every minute or so while it runs; refused without a log entry.
+dontaudit tungsten_pika_t root_t:dir watch;
+dontaudit tungsten_pika_t lost_found_t:dir getattr;
+dontaudit tungsten_pika_t xdg_cache_t:dir create;
+# Podman's storage (~/.local/share/containers): image layers can be pulled again, and
+# volumes belong to the containers. Not backed up. Add ~/.local/share/containers to Pika's
+# exclusions, as with the profile and the record above. GIO asks whether it may write
+# ~/.local/share and the storage directory: it may not.
+optional_policy(`
+	gen_require(`
+		type container_file_t, container_ro_file_t, container_data_home_t;
+	')
+	dontaudit tungsten_pika_t { container_file_t container_ro_file_t }:dir { getattr open read search };
+	dontaudit tungsten_pika_t { xdg_data_t container_data_home_t }:dir write;
+')
 
 # tailscaled: refpolicy has no domain for it (it ran as initrc_t). A VPN daemon that handles
 # traffic from the internet, so its own domain with what it needs: the tun device, routes
