@@ -10,25 +10,19 @@
 # scripts/update/qt-rebuild.sh updates _qtver and pkgrel.
 #
 # Clang control-flow integrity (CFI), with the exemptions in cfi-ignorelist.txt (written
-# for Quickshell; the fork keeps its source paths):
+# for Quickshell, the fork keeps its source paths; extended after diagnose runs on raptor):
 #   TUNGSTEN_CFI=trap      a failed check stops the program (the default)
 #   TUNGSTEN_CFI=diagnose  every failed check is printed and the program keeps running
 #   TUNGSTEN_CFI=          GCC build without CFI
 # All modules link into the one library, so the checks see every class it defines; the
 # host programs call it only through the exported C entry points.
 
-# TEMPORARY: experimental builds with the CFI trial in diagnose mode, to find the failed
-# checks that stopped dms with SIGILL on raptor (2026-12-21 to 12-24; failed checks go to the
-# journal under dms.service, the shell keeps running). Revert after the test; do not promote
-# this build to stable.
-: "${TUNGSTEN_CFI:=diagnose}"
-
 : "${TUNGSTEN_CFI=trap}"
 
 pkgname=dux-qt-runtime
 pkgver=0.4.89
 _commit=e2db87ee9595f980c1bdac33b905aab0bddfb333  # tag v0.4.89
-pkgrel=2
+pkgrel=3
 _qtver=6.12
 pkgdesc='Dux Labs Quickshell runtime as a shared library (Dux Shell, Dux Files, the greeter)'
 arch=(x86_64)
