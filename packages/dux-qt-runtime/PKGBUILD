@@ -66,6 +66,11 @@ sha256sums=('SKIP'
 if [ -n "${TUNGSTEN_CFI:-}" ]; then
 	makedepends+=(clang lld llvm compiler-rt)
 fi
+# Diagnose mode reports through UBSan's shared runtime (clang links no static runtime into a
+# shared library), so the machine running it needs compiler-rt.
+if [ "${TUNGSTEN_CFI:-}" = diagnose ]; then
+	depends+=(compiler-rt)
+fi
 
 prepare() {
 	cd "$pkgname"
@@ -82,15 +87,20 @@ build() {
 	cd "$pkgname"
 	if [ -n "${TUNGSTEN_CFI:-}" ]; then
 		local cfi="-flto=thin -fvisibility=hidden -fsanitize=cfi -fsanitize-ignorelist=$srcdir/cfi-ignorelist.txt"
+		local runtime=
 		case $TUNGSTEN_CFI in
-			diagnose) cfi+=" -fno-sanitize-trap=cfi -fsanitize-recover=cfi" ;;
+			diagnose)
+				cfi+=" -fno-sanitize-trap=cfi -fsanitize-recover=cfi"
+				# The shared UBSan runtime, found through an rpath to clang's runtime folder.
+				runtime="-shared-libsan -Wl,-rpath,$(clang -print-runtime-dir)"
+				;;
 			trap) ;;
 			*) echo "TUNGSTEN_CFI must be diagnose or trap" >&2; return 1 ;;
 		esac
 		export CC=clang CXX=clang++
 		export CFLAGS="${CFLAGS//-flto=auto/} $cfi"
 		export CXXFLAGS="${CXXFLAGS//-flto=auto/} $cfi"
-		export LDFLAGS="${LDFLAGS//-flto=auto/} -fuse-ld=lld $cfi"
+		export LDFLAGS="${LDFLAGS//-flto=auto/} -fuse-ld=lld $cfi $runtime"
 	fi
 	local cmake_options=(
 		-D CMAKE_BUILD_TYPE=RelWithDebInfo
@@ -119,6 +129,11 @@ check() {
 		nm -D --defined-only build/src/libdux-qt-runtime.so.0 | grep -qw "$symbol" ||
 			{ echo "libdux-qt-runtime.so.0 does not export $symbol" >&2; return 1; }
 	done
+	# Without the runtime the library would not load: the report handlers stay undefined.
+	if [ "${TUNGSTEN_CFI:-}" = diagnose ]; then
+		readelf -d build/src/libdux-qt-runtime.so.0 | grep -q 'libclang_rt.ubsan_standalone' ||
+			{ echo "libdux-qt-runtime.so.0 does not load the UBSan runtime" >&2; return 1; }
+	fi
 }
 
 package() {
