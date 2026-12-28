@@ -126,7 +126,7 @@ index bf193e7..7db2683 100644
  
  static const struct ctl_table ipv4_net_table[] = {
 diff --git a/net/ipv4/tcp_input.c b/net/ipv4/tcp_input.c
-index 9cbdbab..16425e4 100644
+index 92d3dd1..90578da 100644
 --- a/net/ipv4/tcp_input.c
 +++ b/net/ipv4/tcp_input.c
 @@ -85,6 +85,7 @@
@@ -137,7 +137,7 @@ index 9cbdbab..16425e4 100644
  
  #define FLAG_DATA		0x01 /* Incoming frame contained data.		*/
  #define FLAG_WIN_UPDATE		0x02 /* Incoming ACK was a window update.	*/
-@@ -7080,7 +7081,7 @@ consume:
+@@ -7083,7 +7084,7 @@ consume:
  		SKB_DR_SET(reason, TCP_RFC7323_PAWS);
  		goto discard_and_undo;
  	}

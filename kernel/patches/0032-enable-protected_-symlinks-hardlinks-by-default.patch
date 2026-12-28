@@ -8,10 +8,10 @@ Subject: [PATCH 032/101] enable protected_{symlinks,hardlinks} by default
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/fs/namei.c b/fs/namei.c
-index 2f877ed..03611f3 100644
+index 884fe92..15ba726 100644
 --- a/fs/namei.c
 +++ b/fs/namei.c
-@@ -1207,8 +1207,8 @@ static inline void put_link(struct nameidata *nd)
+@@ -1212,8 +1212,8 @@ static inline void put_link(struct nameidata *nd)
  		path_put(&last->link);
  }
  

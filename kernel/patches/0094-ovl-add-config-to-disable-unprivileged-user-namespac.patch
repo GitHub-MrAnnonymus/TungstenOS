@@ -40,10 +40,10 @@ index 2ac67e0..3340e13 100644
 +
 +	  If unsure, say N.
 diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
-index 5cbf11b..4c259fb 100644
+index bb641fc..55e3fd3 100644
 --- a/fs/overlayfs/super.c
 +++ b/fs/overlayfs/super.c
-@@ -1639,7 +1639,11 @@ struct file_system_type ovl_fs_type = {
+@@ -1643,7 +1643,11 @@ struct file_system_type ovl_fs_type = {
  	.name			= "overlay",
  	.init_fs_context	= ovl_init_fs_context,
  	.parameters		= ovl_parameter_spec,

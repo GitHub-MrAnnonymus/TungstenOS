@@ -74,7 +74,7 @@ index 051679f..534cac2 100644
  {
  	return perfmon_capable() ? 0 : -EACCES;
 diff --git a/kernel/events/core.c b/kernel/events/core.c
-index 6f83fe4..7f4c999 100644
+index 33d3b8f..36145e6 100644
 --- a/kernel/events/core.c
 +++ b/kernel/events/core.c
 @@ -496,8 +496,13 @@ static __always_inline bool is_guest_mediated_pmu_loaded(void)
@@ -91,7 +91,7 @@ index 6f83fe4..7f4c999 100644
  
  /* Minimum for 512 kiB + 1 user control page. 'free' kiB per user. */
  static int sysctl_perf_event_mlock __read_mostly = 512 + (PAGE_SIZE / 1024);
-@@ -14135,7 +14140,7 @@ SYSCALL_DEFINE5(perf_event_open,
+@@ -14143,7 +14148,7 @@ SYSCALL_DEFINE5(perf_event_open,
  		return err;
  
  	/* Do we allow access to perf_event_open(2) ? */
@@ -100,7 +100,7 @@ index 6f83fe4..7f4c999 100644
  	if (err)
  		return err;
  
-@@ -14999,6 +15004,15 @@ const struct perf_event_attr *perf_event_attrs(struct perf_event *event)
+@@ -15007,6 +15012,15 @@ const struct perf_event_attr *perf_event_attrs(struct perf_event *event)
  	return &event->attr;
  }
  

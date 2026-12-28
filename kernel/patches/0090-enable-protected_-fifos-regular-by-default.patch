@@ -8,10 +8,10 @@ Subject: [PATCH 090/101] enable protected_{fifos,regular} by default
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/fs/namei.c b/fs/namei.c
-index 03611f3..404ffa7 100644
+index 15ba726..501d76f 100644
 --- a/fs/namei.c
 +++ b/fs/namei.c
-@@ -1209,8 +1209,8 @@ static inline void put_link(struct nameidata *nd)
+@@ -1214,8 +1214,8 @@ static inline void put_link(struct nameidata *nd)
  
  static int sysctl_protected_symlinks __read_mostly = 1;
  static int sysctl_protected_hardlinks __read_mostly = 1;
