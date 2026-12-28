@@ -1,7 +1,7 @@
-# Brings systemd-boot's loader.conf on installations from before them up to the current
-# settings (/usr/lib/tungsten/loader-conf): console-mode max, the menu hidden.
+# Adds console-mode max to systemd-boot's loader.conf on installations from before it
+# (/usr/lib/tungsten/loader-conf): the boot splash needs the native resolution.
 [Unit]
-Description=Boot menu settings (native resolution, hidden menu)
+Description=Boot menu at the native resolution
 After=local-fs.target
 
 [Service]
