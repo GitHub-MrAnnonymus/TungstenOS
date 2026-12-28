@@ -891,6 +891,11 @@ CMDLINE=(
   # taking over mid-splash and Plymouth moving to it each blanked the screen. Without such
   # a driver it falls back to the firmware framebuffer after its device timeout.
   preempt=full loglevel=0 quiet splash
+  # amdgpu keeps the display the firmware set up instead of switching it off and on again
+  # (seconds of black on raptor's monitors when it takes over from simpledrm). On by
+  # default only for APUs; forced here for desktop cards too, which AMD does not test.
+  # Trial: keep or drop after testing on raptor (RX 6650 XT).
+  amdgpu.seamless=1
   # Plymouth shows the text log instead of the splash when a serial console is active;
   # virt-manager adds one (console=uart,... through SMBIOS for systemd-stub).
   plymouth.ignore-serial-consoles
