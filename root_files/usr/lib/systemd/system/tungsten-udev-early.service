@@ -1,0 +1,24 @@
+# TungstenOS runs udev's scan of all devices after systemd-sysext, so that drivers and rules
+# from extensions apply (systemd-udev-trigger.service.d/10-sysext.conf). systemd-sysext
+# itself waits for devices, which count as present only once udev has processed them:
+#   - the TPM (tpm2.target, from systemd 263 on);
+#   - the disks: it waits for local-fs.target, and with it for /boot as soon as something
+#     opens its automount (systemd-tpm2-setup does).
+# Each then waited for the other until the device timed out, 90 seconds. Scan these two on
+# their own first: they need nothing from an extension, and the initrd already loaded their
+# drivers.
+[Unit]
+Description=Announce the TPM and disks to udev before system extensions
+DefaultDependencies=no
+Wants=systemd-udevd.service
+After=systemd-udevd-kernel.socket systemd-udevd-varlink.socket
+Before=tpm2.target systemd-sysext.service sysinit.target
+ConditionPathIsReadWrite=/sys
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/bin/udevadm trigger --type=devices --action=add --subsystem-match=tpm --subsystem-match=tpmrm --subsystem-match=block
+
+[Install]
+WantedBy=sysinit.target

@@ -304,7 +304,7 @@ locale-gen
 systemctl enable \
   greetd NetworkManager bluetooth firewalld usbguard tungsten-usbguard-init dnscrypt-proxy ntpd-rs \
   systemd-homed systemd-homed-firstboot auditd power-profiles-daemon systemd-oomd \
-  tungsten-relabel tungsten-clear-console tungsten-sysext-sysusers tungsten-udev-tpm \
+  tungsten-relabel tungsten-clear-console tungsten-sysext-sysusers tungsten-udev-early \
   tungsten-guard-check.timer tungsten-guard-execwatch fwupd-refresh.timer tungsten-secureboot-update tungsten-wifi-recover tungsten-wifi-watchdog tungsten-radio-timeout tungsten-loader-conf tungsten-usb-lock-status tungsten-usb-lock-boot \
   systemd-sysupdate.timer systemd-boot-update tungsten-boot-check tungsten-usr-verify tungsten-boot-confirm tungsten-flatpak-update.timer tungsten-flatpak-defaults \
   systemd-pcrlock-firmware-code systemd-pcrlock-firmware-config \
