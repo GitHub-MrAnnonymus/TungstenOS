@@ -20,19 +20,20 @@
 
 pkgname=ipkvm-os-services
 pkgver=0.4.7
-pkgrel=1
+pkgrel=2
 _drmtap_commit=5da68a3a368db569716d0d0f11cefacbb11b2290
 pkgdesc='Screen, clipboard and file transfer for an attached IP-KVM (JetKVM Mini)'
 arch=(x86_64)
 url='https://github.com/jetkvm/os-services'
 license=(MIT)
 depends=(ffmpeg
-         gcc-libs
          glibc
          libcap
          libdrm
+         libgcc
          libglvnd
          libseccomp
+         libstdc++
          libva
          openssl
          zenity)

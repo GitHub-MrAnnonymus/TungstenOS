@@ -6,7 +6,7 @@ pkgdesc='Hardened memory allocator from GrapheneOS'
 arch=(x86_64)
 url='https://github.com/GrapheneOS/hardened_malloc'
 license=(MIT)
-depends=(glibc)
+depends=(glibc libgcc libstdc++)
 makedepends=(git)
 source=("git+https://github.com/GrapheneOS/hardened_malloc.git#commit=${_commit}")
 sha256sums=('SKIP')

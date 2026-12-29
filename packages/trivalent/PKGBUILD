@@ -11,7 +11,7 @@ url='https://github.com/secureblue/Trivalent'
 license=('GPL-2.0-only' 'BSD-3-Clause' 'LGPL-2.1-or-later' 'Apache-2.0' 'MIT')
 depends=(
   alsa-lib brotli bubblewrap dbus desktop-file-utils flac fontconfig freetype2
-  gtk3 harfbuzz hicolor-icon-theme icu libcups libffi libgcrypt libjpeg-turbo
+  gtk3 harfbuzz hicolor-icon-theme icu libcups libffi libgcc libgcrypt libjpeg-turbo
   libpng libpulse libva libwebp libxml2 libxslt libxss minizip nss opus
   pciutils systemd ttf-liberation xdg-utils
 )
