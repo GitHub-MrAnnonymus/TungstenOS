@@ -325,7 +325,7 @@ Packages not available from Arch Linux are built from source in CI and published
 |---|---|
 | Linux kernel | kernel.org tarball signatures |
 | linux-hardened patches | Vendored in the repository and reviewed per patch |
-| archlinuxhardened/selinux | Pinned commit verified against the maintainer's key (`E25E254C8EE4D303554BF5AFEC701A1DA494C5EB`); upstream tarballs verified with the keys in that signed tree. The project's prebuilt repository is unsigned and not used. GNU sources (coreutils, findutils, gnulib) are fetched from GitHub mirrors because of Savannah outages; their signed release tags are still verified. |
+| archlinuxhardened/selinux | Pinned commit verified against the maintainer's key (`E25E254C8EE4D303554BF5AFEC701A1DA494C5EB`); upstream tarballs verified with the keys in that signed tree. The project's prebuilt repository is unsigned and not used. Security updates it does not have yet are applied from `packages/selinux-updates/`, with Arch's versions and checksums. GNU sources (coreutils, findutils, gnulib) are fetched from GitHub mirrors because of Savannah outages; their signed release tags are still verified. |
 | Trivalent | secureblue's signed repository metadata, then metadata and RPM checksums |
 | NVIDIA open modules | Checksum from Arch's `nvidia-utils` package |
 | dms-greeter, hardened_malloc | Pinned commits |

@@ -60,7 +60,7 @@ jobs:
           kernel=false; selinux=false; misc=false
           # build.yml (PACKAGE_INPUTS) skips the image build for the same paths: keep them in step.
           has '^kernel/(PKGBUILD|config\.(base|fragment|slim)|patches/|patch-overrides/)' && kernel=true
-          has '^packages/(build-selinux\.sh|refpolicy-user-exec-content\.sh|archlinuxhardened\.asc|erofs-utils-selinux/)' && selinux=true
+          has '^packages/(build-selinux\.sh|refpolicy-user-exec-content\.sh|archlinuxhardened\.asc|selinux-updates/|erofs-utils-selinux/)' && selinux=true
           has '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|dux-qt-runtime|no_rlimit_as|qtengine|ttf-manrope|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|oo7|ipkvm-os-services|zstd)/' && misc=true
           groups="${{ github.event_name == 'workflow_dispatch' && inputs.groups || '' }}"
           if [ -n "$groups" ]; then
