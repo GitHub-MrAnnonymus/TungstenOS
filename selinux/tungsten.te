@@ -440,6 +440,10 @@ gen_require(`
 # auditd's rules are loaded by auditctl at boot.
 allow auditctl_t auditd_etc_t:file map;
 allow auditctl_t proc_t:filesystem getattr;
+# audit 4.2.2 opens each directory on the way to its log for reading, to check its owner and
+# mode, and exits if it cannot. The policy only lets auditd pass through /var and /var/log.
+files_list_var(auditd_t)
+logging_list_logs(auditd_t)
 
 # cryptsetup (lvm_t) and udev cookies created by boot scripts.
 allow lvm_t initrc_t:sem { associate read unix_read unix_write write };
