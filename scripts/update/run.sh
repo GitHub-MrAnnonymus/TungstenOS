@@ -80,6 +80,11 @@ run trivalent       python3 packages/trivalent/update.py
 run nvidia          kernel/sync-nvidia.sh
 run erofs-utils     scripts/update/erofs-utils.sh
 run selinux         scripts/update/selinux.sh
+# After selinux, which may already have the versions these would add.
+for package in pambase-selinux pam-selinux coreutils-selinux findutils-selinux iproute2-selinux \
+               psmisc-selinux shadow-selinux util-linux-selinux systemd-selinux dbus-broker-selinux; do
+  run "$package" scripts/update/selinux-arch.sh "$package"
+done
 run kernel          kernel/update-kernel.sh
 run secureblue      scripts/update/secureblue.sh
 run hardened_malloc scripts/update/hardened-malloc.sh

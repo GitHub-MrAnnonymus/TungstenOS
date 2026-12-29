@@ -62,23 +62,28 @@ PKGS=(
   dbus-broker-selinux selinux-refpolicy-arch
 )
 
-# Updates archlinuxhardened does not have yet: selinux-updates/<package>.patch changes the
-# version and checksums in its PKGBUILD. Skipped once archlinuxhardened has that version or
-# a newer one (the patch can then be deleted); a patch that no longer applies stops the build.
+# Updates archlinuxhardened does not have yet: selinux-updates/<package>.patch brings its
+# package to Arch's version (scripts/update/selinux-arch.sh writes it). Skipped when
+# archlinuxhardened has that version or a newer one; a patch that no longer applies stops
+# the build.
 apply_update() {
   local patch_file="$HERE/selinux-updates/$pkg.patch"
   if [ ! -f "$patch_file" ]; then
     return 0
   fi
   local current_version updated_version
-  current_version=$(sed -n 's/^pkgver=//p' PKGBUILD)
-  updated_version=$(sed -n 's/^+pkgver=//p' "$patch_file")
+  current_version=$(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)
+  updated_version=$(sed -n 's/^Version: //p' "$patch_file")
   if [ "$(vercmp "$current_version" "$updated_version")" -ge 0 ]; then
-    echo "$pkg: archlinuxhardened has $current_version, selinux-updates/$pkg.patch is not needed"
+    echo "$pkg: already at $current_version, selinux-updates/$pkg.patch is not needed"
     return 0
   fi
   echo "$pkg: updating $current_version to $updated_version"
   patch -Np1 -i "$patch_file"
+  # The update may be signed with a key that was not there for the import above.
+  if [ -d keys/pgp ]; then
+    gpg --batch --quiet --import keys/pgp/*.asc
+  fi
 }
 
 # With $PUBLISHED (the repo release's file names, from CI): a package whose files are all

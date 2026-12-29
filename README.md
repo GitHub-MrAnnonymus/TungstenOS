@@ -257,6 +257,7 @@ The *Update* workflow runs daily. Each component's updater verifies the new upst
 | Trivalent | secureblue's signed repository metadata | committed automatically |
 | NVIDIA modules, erofs-utils | checksums from Arch Linux's packaging | committed automatically |
 | archlinuxhardened SELinux packages | commit signed by the maintainer's key | committed automatically |
+| Newer Arch versions of those packages | Arch's packaging changes merged into archlinuxhardened's; sources checked against Arch's checksums and the upstream signing keys | committed automatically; pull request for a new major version, new signing keys or a conflict |
 | Kernel point release | linux-hardened tag signature, kernel.org tarball signature, unchanged patch set, patches apply without fuzz, config check passes | committed automatically, otherwise pull request |
 | New kernel series, changed patch set or stale override | as above | pull request |
 | secureblue module blocklist | GitHub-verified commit signature | pull request when blocked modules change |
@@ -325,7 +326,7 @@ Packages not available from Arch Linux are built from source in CI and published
 |---|---|
 | Linux kernel | kernel.org tarball signatures |
 | linux-hardened patches | Vendored in the repository and reviewed per patch |
-| archlinuxhardened/selinux | Pinned commit verified against the maintainer's key (`E25E254C8EE4D303554BF5AFEC701A1DA494C5EB`); upstream tarballs verified with the keys in that signed tree. The project's prebuilt repository is unsigned and not used. Security updates it does not have yet are applied from `packages/selinux-updates/`, with Arch's versions and checksums. GNU sources (coreutils, findutils, gnulib) are fetched from GitHub mirrors because of Savannah outages; their signed release tags are still verified. |
+| archlinuxhardened/selinux | Pinned commit verified against the maintainer's key (`E25E254C8EE4D303554BF5AFEC701A1DA494C5EB`); upstream tarballs verified with the keys in that signed tree. The project's prebuilt repository is unsigned and not used. When Arch has a newer version, Arch's changes since are applied on top (`packages/selinux-updates/`, written by `scripts/update/selinux-arch.sh`). GNU sources (coreutils, findutils, gnulib) are fetched from GitHub mirrors because of Savannah outages; their signed release tags are still verified. |
 | Trivalent | secureblue's signed repository metadata, then metadata and RPM checksums |
 | NVIDIA open modules | Checksum from Arch's `nvidia-utils` package |
 | dms-greeter, hardened_malloc | Pinned commits |
