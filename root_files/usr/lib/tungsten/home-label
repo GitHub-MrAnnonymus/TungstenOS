@@ -13,4 +13,9 @@ esac
 case "$(stat -c %C "$home/.config/trivalent" 2>/dev/null)" in
   *:chromium_xdg_config_t|*:chromium_xdg_config_t:*) restorecon -RF "$home/.config/trivalent" ;;
 esac
+# Trivalent's cache was created with the generic cache type, which the browser may not
+# rename directories in.
+case "$(stat -c %C "$home/.cache/trivalent" 2>/dev/null)" in
+  *:xdg_cache_t|*:xdg_cache_t:*) restorecon -RF "$home/.cache/trivalent" ;;
+esac
 exit 0

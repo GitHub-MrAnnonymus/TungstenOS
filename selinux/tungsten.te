@@ -153,6 +153,10 @@ optional_policy(`
 	allow user_t tungsten_trivalent_profile_t:dir getattr;
 	filetrans_pattern(user_t, tmp_t, chromium_xdg_cache_t, dir, "trivalent_cache")
 	allow user_t chromium_xdg_cache_t:dir { create getattr search };
+	# A cache in the home (~/.cache/trivalent); refpolicy names only "chromium".
+	xdg_cache_filetrans(chromium_t, chromium_xdg_cache_t, dir, "trivalent")
+	# logind reads the cgroup of the browser process and checks whether it is a terminal.
+	dontaudit systemd_logind_t chromium_t:file ioctl;
 
 	# Small things the browser does: dconf settings, keyboard map cache, locale watch,
 	# logind sleep inhibitor (video playback), gnome-keyring, inherited descriptors.
@@ -323,6 +327,7 @@ gen_require(`
 	type systemd_logind_runtime_t;
 ')
 init_runtime_filetrans(systemd_logind_t, systemd_logind_runtime_t, file, "login-counters")
+allow systemd_logind_t systemd_logind_runtime_t:file map;
 allow systemd_pcrphase_t nsfs_t:file getattr;
 # The userspace measurement log (/run/log/systemd/tpm2-measure.log) for predictions.
 allow systemd_pcrphase_t systemd_log_t:file { getattr open read };
