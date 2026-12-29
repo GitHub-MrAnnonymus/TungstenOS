@@ -15,7 +15,7 @@ case "$(stat -c %C "$home/.config/trivalent" 2>/dev/null)" in
 esac
 # Trivalent's cache was created with the generic cache type, which the browser may not
 # rename directories in.
-case "$(stat -c %C "$home/.cache/trivalent" 2>/dev/null)" in
-  *:xdg_cache_t|*:xdg_cache_t:*) restorecon -RF "$home/.cache/trivalent" ;;
+case "$(stat -c %C "$home/.cache/trivalent_cache" 2>/dev/null)" in
+  *:xdg_cache_t|*:xdg_cache_t:*) restorecon -RF "$home/.cache/trivalent_cache" ;;
 esac
 exit 0

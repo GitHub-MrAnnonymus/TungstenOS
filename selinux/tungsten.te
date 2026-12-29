@@ -137,7 +137,7 @@ files_type(tungsten_trivalent_profile_t)
 
 # Trivalent's own names for what refpolicy labels for "chromium": its profile
 # (~/.config/trivalent, created by the browser, see above) and the cache its launcher
-# creates in /var/tmp (XDG_CACHE_HOME=/var/tmp/trivalent_cache).
+# creates (XDG_CACHE_HOME=~/.cache/trivalent_cache).
 optional_policy(`
 	gen_require(`
 		type chromium_t, chromium_xdg_config_t, chromium_xdg_cache_t, xdg_cache_t, bubblewrap_exec_t;
@@ -151,10 +151,8 @@ optional_policy(`
 	allow chromium_t tungsten_trivalent_profile_t:file map;
 	allow chromium_t tungsten_trivalent_profile_t:dir watch;
 	allow user_t tungsten_trivalent_profile_t:dir getattr;
-	filetrans_pattern(user_t, tmp_t, chromium_xdg_cache_t, dir, "trivalent_cache")
+	filetrans_pattern(user_t, xdg_cache_t, chromium_xdg_cache_t, dir, "trivalent_cache")
 	allow user_t chromium_xdg_cache_t:dir { create getattr search };
-	# A cache in the home (~/.cache/trivalent); refpolicy names only "chromium".
-	xdg_cache_filetrans(chromium_t, chromium_xdg_cache_t, dir, "trivalent")
 	# logind reads the cgroup of the browser process and checks whether it is a terminal.
 	dontaudit systemd_logind_t chromium_t:file ioctl;
 
