@@ -5,6 +5,10 @@
 # External ports are those the firmware marks as hotplug (ACPI _PLD, connect_type) or does
 # not describe; internal ones (webcam, Bluetooth, fingerprint reader) and ports with a
 # device stay as they are.
+# While locked, the kernel also refuses every new USB device (kernel.deny_new_usb, from
+# linux-hardened), on any port: behind a connected hub or dock too, and in the moment
+# between unplugging a device and its port being locked. Connected devices keep working; one
+# that drops out (loose cable, KVM switch) stays off until the unlock, a keyboard too.
 # Root can unlock them again: the firmware's own USB setting, with a BIOS password, is the
 # protection against a compromised system.
 #
@@ -14,16 +18,22 @@
 #   usb-lock initrd    lock right after udev found the USB controllers, before the disk
 #                      passphrase (tungsten-usb-lock-initrd.service), on laptops: the
 #                      encrypted /etc with the setting is not readable yet. /run, and with it
-#                      the lock state, carries over into the system.
+#                      the lock state, carries over into the system. Ports only: a built-in
+#                      USB keyboard not detected yet could not type the passphrase.
 #   usb-lock boot      in the system (tungsten-usb-lock-boot.service): lock until the first
 #                      login, on laptops by default; /etc/tungsten/usb-lock-at-boot (yes/no)
 #                      decides otherwise, and "no" also lifts the initrd lock. On a desktop,
 #                      a USB keyboard plugged in only after booting could not type at the
 #                      login screen.
+#   usb-lock deny      set kernel.deny_new_usb to what the lock and mydenyusb.service want
+#                      (end of usb-allow.service)
 #   usb-lock status    write the state for Tungsten Guard
 set -uo pipefail
 RUN=/run/tungsten-usb-lock
 STATUS=/run/tungsten-guard/usb.json
+DENY=/proc/sys/kernel/deny_new_usb
+# Enabled: new USB devices are refused all the time, not only while locked.
+ALWAYS_DENY=/etc/systemd/system/multi-user.target.wants/mydenyusb.service
 
 ports() { ls -d /sys/bus/usb/devices/usb*/*-0:1.0/usb*-port* 2>/dev/null; }
 # Notebook, laptop, sub-notebook, convertible, detachable (SMBIOS chassis types).
@@ -62,15 +72,43 @@ lock_empty() {
   done
 }
 
+set_deny() {
+  local value=0
+  if [ -e "$RUN/locked" ] || [ -L "$ALWAYS_DENY" ]; then value=1; fi
+  echo "$value" > "$DENY" || echo "could not set kernel.deny_new_usb to $value" >&2
+}
+
+# The kernel does not look again at a device it refused, so its port is switched off and on.
+# It logs the port's name ("usb 1-2-port3: denied insert of USB device on port 3"). A hub
+# that cannot switch its ports needs the device plugged in again.
+recheck_refused() {  # SINCE (seconds since the epoch)
+  local name p
+  [ "$(cat "$DENY" 2>/dev/null)" = 0 ] || return 0
+  journalctl -k -b -o cat --since "@$1" 2>/dev/null |
+    sed -n 's/^.* \([^ ]*-port[0-9]*\): denied insert of USB device.*$/\1/p' | sort -u |
+    while read -r name; do
+      for p in /sys/bus/usb/devices/*/*:1.0/"$name"; do
+        [ -e "$p/disable" ] && ! occupied "$p" || continue
+        echo 1 > "$p/disable" && echo 0 > "$p/disable" && echo "checked $name again"
+      done
+    done
+}
+
 case "${1:-}" in
   lock)
     mkdir -p "$RUN" && touch "$RUN/locked"
+    set_deny   # first: nothing gets in while the ports are switched off one by one
     lock_empty ;;
   unlock)
+    locked_since=$(stat -c %Y "$RUN/locked" 2>/dev/null)
     rm -f "$RUN/locked" "$RUN/boot"
+    set_deny   # first: a device waiting on a port is accepted when the port comes on
     for p in $(ports); do
       external "$p" && [ "$(cat "$p/disable" 2>/dev/null)" = 1 ] && echo 0 > "$p/disable" && echo "unlocked ${p##*/}"
-    done ;;
+    done
+    if [ -n "$locked_since" ]; then recheck_refused "$locked_since"; fi ;;
+  deny)
+    set_deny ;;
   relock)
     [ -e "$RUN/locked" ] && lock_empty ;;
   initrd)
@@ -92,6 +130,6 @@ case "${1:-}" in
       exec "$0" unlock   # locked by the initrd, but not wanted here
     fi ;;
   status) ;;
-  *) echo "usage: usb-lock lock|unlock|relock|status" >&2; exit 2 ;;
+  *) echo "usage: usb-lock lock|unlock|relock|deny|status" >&2; exit 2 ;;
 esac
 status
