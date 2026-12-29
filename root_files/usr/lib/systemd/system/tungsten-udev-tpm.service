@@ -1,0 +1,20 @@
+# From version 263 on, systemd-sysext.service waits for the TPM (tpm2.target), and the TPM
+# counts as present only once udev has processed it. TungstenOS runs the scan of all devices
+# after systemd-sysext (systemd-udev-trigger.service.d/10-sysext.conf), so each waited for
+# the other until the TPM timed out. Scan the TPM on its own first: it needs nothing from an
+# extension, and its driver is built into the kernel.
+[Unit]
+Description=Announce the TPM to udev before system extensions
+DefaultDependencies=no
+Wants=systemd-udevd.service
+After=systemd-udevd-kernel.socket systemd-udevd-varlink.socket
+Before=tpm2.target systemd-sysext.service sysinit.target
+ConditionPathIsReadWrite=/sys
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/bin/udevadm trigger --type=devices --action=add --subsystem-match=tpm --subsystem-match=tpmrm
+
+[Install]
+WantedBy=sysinit.target
