@@ -6,10 +6,32 @@
 # console-mode max the firmware console, the menu and the splash stay at the native
 # resolution. Installations from before this setting get it once
 # (tungsten-loader-conf.service); a console-mode the user set stays.
+#
+# From 2026-12-19 to 12-28 this also replaced the installer's "timeout 3" with "timeout
+# menu-hidden", marked with the comment below. Hiding the menu did not shorten the black
+# screen while the firmware loads the UKI, so marked files get their timeout 3 back; a
+# timeout the user changed since stays, only the marker goes.
 set -euo pipefail
+
+MENU_MARKER='# timeout menu-hidden: hold Space at power-on for the boot menu (TungstenOS)'
+
+# Copies over rather than renaming: the ESP is FAT, where a rename is no safer.
+rewrite_conf() {  # SED_SCRIPT
+  local tmp
+  tmp=$(mktemp)
+  sed "$1" "$conf" > "$tmp"
+  cat "$tmp" > "$conf"
+  rm -f "$tmp"
+}
 ESP=$(bootctl --print-esp-path 2>/dev/null) || exit 0
 conf=$ESP/loader/loader.conf
 [ -f "$conf" ] || exit 0
-grep -q '^console-mode' "$conf" && exit 0
-printf 'console-mode max\n' >> "$conf"
-echo "added console-mode max to $conf"
+if ! grep -q '^console-mode' "$conf"; then
+  printf 'console-mode max\n' >> "$conf"
+  echo "added console-mode max to $conf"
+fi
+
+if grep -qxF "$MENU_MARKER" "$conf"; then
+  rewrite_conf '/^# timeout menu-hidden: hold Space at power-on for the boot menu (TungstenOS)$/d; s/^timeout menu-hidden$/timeout 3/'
+  echo "boot menu shown again in $conf"
+fi
