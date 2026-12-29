@@ -31,6 +31,14 @@ fun:*11DropEmitter4call*
 [cfi-icall]
 src:*/c++/*/any
 #
+# From SIGILLs on cerberus (2026-12-29, 0.4.92): live window previews copy their buffers
+# with GL calls through QOpenGLFunctions, whose inline methods call the driver's functions
+# from a table Qt fills at runtime. The check knows no target of these types, so every such
+# call failed. Exempts only Qt's wrappers, not the code that uses them.
+[cfi-icall]
+src:*/QtGui/qopenglfunctions.h
+src:*/QtGui/qopenglextrafunctions.h
+#
 # Base-to-derived casts the check rejects although nothing is accessed through them:
 # - QObject::destroyed handlers cast the dying object back to its own type only to remove
 #   the pointer from a list (marked NOLINT upstream). By then the derived destructors have
