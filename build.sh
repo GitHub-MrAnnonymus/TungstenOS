@@ -858,6 +858,10 @@ CMDLINE=(
   mount.usrfstype=erofs mount.usrflags=ro
   root=/dev/mapper/root rootfstype=ext4 rootflags=nosuid,nodev,noexec,lazytime rw
   rd.emergency=halt rd.shell=0 systemd.ssh_auto=no audit_backlog_limit=8192
+  # Credentials from the ESP: only the pcrlock policy. Anyone who can start another OS on
+  # this machine can seal others to its TPM, and PCR 12, which measures them, is not part
+  # of the disk key's policy.
+  'systemd.import_credentials_filter=pcrlock.*'
   # LSMs and lockdown
   lsm=landlock,lockdown,yama,integrity,selinux,bpf,ipe ipe.enforce=1
   lockdown=confidentiality module.sig_enforce=1 bdev_allow_write_mounted=0
