@@ -1,0 +1,11 @@
+# Clang CFI exemptions for the static trial (see PKGBUILD). packages/hyprland's list also
+# exempts every type of the hypr* libraries, hyprutils' smart pointers and std::function:
+# here the libraries are part of the binary, so those checks can pass and stay on.
+#
+# Left: the EGL and GL extension functions, fetched with eglGetProcAddress from Mesa, whose
+# types the check cannot know.
+[cfi-icall]
+src:*src/render/OpenGL.cpp
+src:*src/render/gl/GLTexture.cpp
+src:*src/render/gl/GLRenderbuffer.cpp
+src:*aquamarine-*/src/backend/drm/Renderer.cpp

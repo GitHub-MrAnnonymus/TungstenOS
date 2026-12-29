@@ -1,0 +1,155 @@
+# Trial, never published: packages/hyprland with the hypr* libraries compiled into the
+# binary instead of loaded from /usr/lib. Clang CFI can only check calls into code it was
+# built with, so packages/hyprland has to exempt every type of these libraries (24 of its 29
+# exemptions); here cfi-ignorelist-static.txt leaves only the GL extension functions.
+#
+# Upstream does not support static builds: each library's CMakeLists.txt is changed from
+# SHARED to STATIC. The shared libraries stay installed for the other programs that use them.
+# The versions below must be the ones in Arch's [extra].
+#
+# Built by .github/workflows/cfi-trial.yml (package hyprland-static).
+
+source ../hyprland/PKGBUILD
+
+_hyprutils=0.14.5
+_hyprlang=0.6.8
+_hyprwire=0.3.1
+_hyprgraphics=0.9.0
+_hyprcursor=0.1.14
+_aquamarine=0.16.0
+
+# In build order: each library only needs the ones before it.
+_libraries=("hyprutils-$_hyprutils"
+            "hyprlang-$_hyprlang"
+            "hyprwire-$_hyprwire"
+            "hyprgraphics-$_hyprgraphics"
+            "hyprcursor-$_hyprcursor"
+            "aquamarine-$_aquamarine")
+
+makedepends+=(file
+              giflib
+              hwdata
+              libdisplay-info
+              libffi
+              libjpeg-turbo
+              libjxl
+              libpng
+              librsvg
+              libwebp
+              libzip
+              pugixml
+              seatd)
+
+_github=https://github.com/hyprwm
+source+=(cfi-ignorelist-static.txt
+         0001-keep-crtc-on-exit.patch
+         "hyprutils-$_hyprutils.tar.gz::$_github/hyprutils/archive/v$_hyprutils.tar.gz"
+         "hyprlang-$_hyprlang.tar.gz::$_github/hyprlang/archive/v$_hyprlang.tar.gz"
+         "hyprwire-$_hyprwire.tar.gz::$_github/hyprwire/archive/v$_hyprwire.tar.gz"
+         "hyprgraphics-$_hyprgraphics.tar.gz::$_github/hyprgraphics/archive/v$_hyprgraphics.tar.gz"
+         "hyprcursor-$_hyprcursor.tar.gz::$_github/hyprcursor/archive/v$_hyprcursor.tar.gz"
+         "aquamarine-$_aquamarine.tar.gz::$_github/aquamarine/archive/v$_aquamarine.tar.gz")
+sha256sums+=('43a9ab91391cb491c971f5de64c020a698a07c73dae86604cfdce15b8c7b912b'
+             '8b4c004e67dbf45fcd0e01beabd90fc45b643d688b0b93a077e5be98605e4f38'
+             '99003c2402a7be3a1bc0895e2b19cd9d177a5d995e42f649343245a4c49373cb'
+             'd10a0778b646e04d83e8b90cc0f764fb96958c01a15c3c0678d95a40fc647ed5'
+             '92a673d40ae6a7d66fbcd0a34ec071e026e17eaeeb0040c3375e4b2a80dba737'
+             '3767a6679f36b4c2ae5dacf42cf1f4d0cf9ba43752990ea15729461d141b9641'
+             'f835995a1225ab169723d5e4e7510e31231dbb3048c4da6de6f6a51794e4cb38'
+             '42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c')
+
+# Keep packages/hyprland's prepare() under another name, to run it from the one below.
+eval "_prepare_hyprland() $(declare -f prepare | tail -n +2)"
+
+# Adds packages to a library's .pc file. A static library does not carry its own
+# dependencies, so whoever links it has to be told about them.
+_require() {
+	local pc_file=$1 packages=$2
+	echo "Requires: $packages" >> "$pc_file"
+}
+
+prepare() {
+	(_prepare_hyprland)
+	cd "$srcdir"
+
+	local library
+	for library in "${_libraries[@]}"; do
+		sed -i -E 's/^add_library\((\w+) SHARED /add_library(\1 STATIC /' "$library/CMakeLists.txt"
+		grep -q '^add_library(.* STATIC ' "$library/CMakeLists.txt"
+	done
+
+	_require "hyprutils-$_hyprutils/hyprutils.pc.in" "pixman-1"
+	_require "hyprlang-$_hyprlang/hyprlang.pc.in" "hyprutils"
+	_require "hyprwire-$_hyprwire/hyprwire.pc.in" "hyprutils libffi"
+	_require "hyprcursor-$_hyprcursor/hyprcursor.pc.in" "hyprlang libzip cairo librsvg-2.0 tomlplusplus"
+	_require "aquamarine-$_aquamarine/aquamarine.pc.in" \
+		"hyprutils libseat libinput wayland-client pixman-1 libdrm gbm libudev libdisplay-info egl glesv2"
+
+	# hyprgraphics lists its own as private: make them public.
+	sed -i -e '/^Requires.private:/d' \
+	       -e 's/^Requires: /&@HYPRGRAPHICS_PRIVATE_REQUIRES@ /' \
+	       -e 's/ -lhyprgraphics$/& -lgif/' \
+	       "hyprgraphics-$_hyprgraphics/hyprgraphics.pc.in"
+
+	patch -d "aquamarine-$_aquamarine" -Np1 -i "$srcdir/0001-keep-crtc-on-exit.patch"
+
+	# Aquamarine (a Wayland client when nested) and Hyprland (the server) both generate the
+	# tables that describe these protocols, under the same names. In one binary that is a
+	# duplicate symbol, so aquamarine's get a prefix.
+	local protocols=/usr/share/wayland-protocols/stable
+	sed -n -E 's/.*<interface name="([^"]+)".*/#define \1_interface aquamarine_\1_interface/p' \
+		/usr/share/wayland/wayland.xml \
+		"$protocols/xdg-shell/xdg-shell.xml" \
+		"$protocols/linux-dmabuf/linux-dmabuf-v1.xml" > aquamarine-names.h
+	grep -q xdg_wm_base_interface aquamarine-names.h
+}
+
+_build_library() {
+	local library=$1
+	cmake -W no-dev -S "$srcdir/$library" -B "$srcdir/$library/build" \
+		-D CMAKE_BUILD_TYPE=Release \
+		-D CMAKE_INSTALL_PREFIX="$srcdir/static" \
+		-D CMAKE_INSTALL_LIBDIR=lib \
+		-D CMAKE_AR=/usr/bin/llvm-ar \
+		-D CMAKE_RANLIB=/usr/bin/llvm-ranlib \
+		-D BUILD_TESTING=OFF
+	cmake --build "$srcdir/$library/build" --parallel "$(nproc)"
+	cmake --install "$srcdir/$library/build"
+}
+
+build() {
+	# The same flags as packages/hyprland, with this package's exemptions.
+	local cfi="-flto=thin -fvisibility=hidden -fsanitize=cfi"
+	cfi+=" -fsanitize-ignorelist=$srcdir/cfi-ignorelist-static.txt"
+	case $TUNGSTEN_CFI in
+		diagnose) cfi+=" -fno-sanitize-trap=cfi -fsanitize-recover=cfi" ;;
+		trap) ;;
+		*) echo "TUNGSTEN_CFI must be diagnose or trap" >&2; return 1 ;;
+	esac
+	export CC=clang CXX=clang++
+	export CFLAGS="${CFLAGS//-flto=auto/} -ftrivial-auto-var-init=zero $cfi"
+	export CXXFLAGS="${CXXFLAGS//-flto=auto/} -ftrivial-auto-var-init=zero $cfi"
+	export LDFLAGS="${LDFLAGS//-flto=auto/} -fuse-ld=lld $cfi"
+
+	# Found before the shared libraries in /usr/lib.
+	export PKG_CONFIG_PATH="$srcdir/static/lib/pkgconfig"
+
+	local library
+	for library in "${_libraries[@]}"; do
+		if [[ $library = aquamarine-* ]]; then
+			(export CXXFLAGS="$CXXFLAGS -include $srcdir/aquamarine-names.h"
+			 _build_library "$library")
+		else
+			_build_library "$library"
+		fi
+	done
+
+	cd "$srcdir/$_archive"
+	make release PREFIX=/usr
+
+	# A library still loaded from /usr/lib would make the trial meaningless.
+	if readelf -d build/Hyprland | grep -E 'NEEDED.*(libhypr|libaquamarine)'; then
+		echo "Hyprland still loads a hypr* library" >&2
+		return 1
+	fi
+}

@@ -1,0 +1,1 @@
+../hyprland/cfi-ignorelist.txt
