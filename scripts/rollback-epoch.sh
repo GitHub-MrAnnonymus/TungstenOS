@@ -120,6 +120,10 @@ tracker_file=$(mktemp)
 trap 'rm -f "$tracker_file"' EXIT
 if curl -fsSL --proto '=https' --retry 3 -o "$tracker_file" "$tracker_url"; then
   while IFS=$'\t' read -r name fixed_version advisory severity; do
+    # The tracker has Arch's names: the image may have the package's SELinux build instead.
+    if [ -n "${new_packages[$name-selinux]:-}" ]; then
+      name=$name-selinux
+    fi
     old_version=${previous_packages[$name]:-}
     new_version=${new_packages[$name]:-}
     if [ -z "$old_version" ] || [ -z "$new_version" ]; then

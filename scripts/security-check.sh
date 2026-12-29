@@ -42,6 +42,10 @@ done
 curl -fsSL --proto '=https' https://security.archlinux.org/issues/all.json -o "$work/avg.json"
 build=() lagging=()
 while IFS=$'\t' read -r pkg fixed avg severity; do
+  # The tracker has Arch's names: the image may have the package's SELinux build instead.
+  if [ -n "${image[$pkg-selinux]:-}" ]; then
+    pkg=$pkg-selinux
+  fi
   have=${image[$pkg]:-}
   [ -n "$have" ] || continue
   [ "$(vercmp "$have" "$fixed")" -lt 0 ] || continue
