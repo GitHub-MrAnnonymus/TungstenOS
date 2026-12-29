@@ -69,6 +69,13 @@ dontaudit user_t systemd_homed_record_t:dir { getattr open read search };
 dontaudit user_t systemd_homed_record_t:file { getattr open read };
 
 fs_rw_cgroup_files(systemd_hostnamed_t)
+# hostnamed looks the machine up in the hardware database and lists /var.
+gen_require(`
+	type bin_t;
+')
+corecmd_read_bin_files(systemd_hostnamed_t)
+allow systemd_hostnamed_t bin_t:file map;
+files_list_var(systemd_hostnamed_t)
 
 # No writable executable memory for user programs (allow_execmem stays off). libffi
 # (GTK apps such as Nautilus) reads the allow_execmem boolean and then uses trampolines
@@ -311,6 +318,11 @@ dontaudit udev_t sysfs_t:dir write;
 
 # --- Other system services ---
 fs_rw_cgroup_files(systemd_logind_t)
+# systemd 263: logind keeps /run/systemd/login-counters.
+gen_require(`
+	type systemd_logind_runtime_t;
+')
+init_runtime_filetrans(systemd_logind_t, systemd_logind_runtime_t, file, "login-counters")
 allow systemd_pcrphase_t nsfs_t:file getattr;
 # The userspace measurement log (/run/log/systemd/tpm2-measure.log) for predictions.
 allow systemd_pcrphase_t systemd_log_t:file { getattr open read };
@@ -880,6 +892,8 @@ dontaudit gpg_t etc_t:file write;
 # systemctl --machine=user@ from the admin shell: dbus-broker receives its socket.
 allow system_dbusd_t sysadm_t:fd use;
 allow system_dbusd_t sysadm_t:unix_stream_socket { getattr read write };
+# run0 with a pipe, started from the admin shell (run0 command | tail).
+allow { system_dbusd_t init_t } sysadm_t:fifo_file { getattr ioctl read write };
 
 # The session queries firewalld (status, zones); firewalld asks polkit before changes.
 optional_policy(`

@@ -73,6 +73,7 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 # The global override is configuration written by tmpfiles, not a program.
 /var/lib/flatpak/overrides(/.*)?			gen_context(system_u:object_r:var_lib_t)
 /usr/lib/nm-daemon-helper			--	gen_context(system_u:object_r:bin_t)
+/run/systemd/login-counters			--	gen_context(system_u:object_r:systemd_logind_runtime_t)
 /run/tailscale(/.*)?					gen_context(system_u:object_r:tailscale_runtime_t)
 /run/tungsten-guard(/.*)?				gen_context(system_u:object_r:tungsten_guard_runtime_t)
 /usr/lib/systemd/system/tungsten-usb-lock\.service	--	gen_context(system_u:object_r:tungsten_usb_lock_unit_t)
