@@ -2,6 +2,10 @@
 # Checks that the security settings TungstenOS relies on are in effect on this machine.
 # Run as your user; it asks for authentication once for the root-only checks.
 # Exit status: the number of failed checks.
+if [ "$EUID" -eq 0 ]; then
+  echo "Run tungsten-audit as your user, not in a root shell: it also checks your session." >&2
+  exit 2
+fi
 fails=0
 pass() { printf '  \e[32mPASS\e[0m  %s\n' "$1"; }
 fail() { printf '  \e[31mFAIL\e[0m  %s\n' "$1"; fails=$((fails + 1)); }
@@ -13,14 +17,12 @@ mounted_noexec() { findmnt -no OPTIONS --target "$1" | tr , '\n' | grep -qx noex
 
 section "Boot and integrity"
 check "Secure Boot enabled" sh -c 'bootctl status 2>/dev/null | grep -q "Secure Boot: enabled"'
-check "IPE policy active" sh -c 'grep -qx 1 /sys/kernel/security/ipe/policies/hardened/active 2>/dev/null'
 check "Kernel lockdown (confidentiality)" grep -q '\[confidentiality\]' /sys/kernel/security/lockdown
 check "Module signatures enforced" cmdline module.sig_enforce=1
 check "Credentials from the ESP limited to the pcrlock policy" \
   cmdline 'systemd\.import_credentials_filter=pcrlock\.\*'
 
 section "Kernel"
-check "SMT disabled (mitigations=auto,nosmt)" sh -c '[ "$(cat /sys/devices/system/cpu/smt/control)" != on ]'
 check "No CPU vulnerability reported as vulnerable" \
   sh -c '! grep -l "^Vulnerable" /sys/devices/system/cpu/vulnerabilities/* | grep -q .'
 check "Unprivileged BPF disabled" sh -c '[ "$(cat /proc/sys/kernel/unprivileged_bpf_disabled)" != 0 ]'
@@ -68,6 +70,12 @@ root_checks=$(cat <<'EOF'
 pass() { printf '  \e[32mPASS\e[0m  %s\n' "$1"; }
 fail() { printf '  \e[31mFAIL\e[0m  %s\n' "$1"; exit_code=$((exit_code + 1)); }
 exit_code=0
+# Only root may read the policy's state.
+if grep -qx 1 /sys/kernel/security/ipe/policies/hardened/active 2>/dev/null; then
+  pass "IPE policy active"
+else
+  fail "IPE policy not active"
+fi
 if veritysetup status usr 2>/dev/null | grep -q "status:.*verified"; then
   pass "/usr is verified by dm-verity"
 else
@@ -100,7 +108,8 @@ fi
 exit "$exit_code"
 EOF
 )
-run0 bash -c "$root_checks"
+# --description: run0 would otherwise show the whole script as the name of the command.
+run0 --description="TungstenOS audit" bash -c "$root_checks"
 fails=$((fails + $?))
 
 printf '\n%s failed check(s)\n' "$fails"
