@@ -2,8 +2,8 @@
 # Dux Shell's launcher searches files through it (dsearch serve, a user service).
 
 pkgname=dux-search
-pkgver=2.2.1
-_commit=5fe0dc9496fde1e1f59dffe9f57b0661e893a8cb  # tag v2.2.1
+pkgver=2.2.2
+_commit=8b973f14204adc65b10c3456865dd6712bc5e65c  # tag v2.2.2
 pkgrel=1
 pkgdesc='Dux Search: indexed filesystem search for Dux Shell'
 arch=(x86_64)
