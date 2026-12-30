@@ -980,6 +980,10 @@ dev_getattr_all_blk_files(systemd_pcrphase_t)
 storage_raw_read_fixed_disk(systemd_pcrphase_t)
 fs_manage_dos_dirs(systemd_pcrphase_t)
 fs_manage_dos_files(systemd_pcrphase_t)
+# systemd looks a device up only after checking that its path is on sysfs. Refused silently
+# (dontaudit), systemd-tpm2-setup found neither the disk nor the TPM, and failed where the
+# TPM has no endorsement key yet.
+allow systemd_pcrphase_t sysfs_t:filesystem getattr;
 
 # Flatpak binds host directories (the GTK settings, read-only; global override) over
 # mount points that bwrap creates in the app's data directory, ~/.var/app/<app>/.
