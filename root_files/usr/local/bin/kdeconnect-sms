@@ -1,0 +1,4 @@
+#!/bin/bash
+# Without shadow stacks, for the same reason as kdeconnect-app (next to this file).
+unset GLIBC_TUNABLES
+exec /usr/bin/kdeconnect-sms "$@"

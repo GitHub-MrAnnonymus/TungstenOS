@@ -1,0 +1,8 @@
+#!/bin/bash
+# KDE Connect's window, without shadow stacks (GLIBC_TUNABLES, /etc/environment). Qt loads
+# Mesa after the program has started threads; Mesa needs libLLVM, which Arch builds without
+# the shadow stack marking, and glibc cannot turn shadow stacks off for running threads: it
+# refuses to load Mesa, and Qt aborts ("EGL not available"). kdeconnectd, which talks to the
+# network, keeps them. Drop this once "readelf -n /usr/lib/libLLVM.so" shows SHSTK.
+unset GLIBC_TUNABLES
+exec /usr/bin/kdeconnect-app "$@"
