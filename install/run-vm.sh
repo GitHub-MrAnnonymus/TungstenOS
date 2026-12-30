@@ -115,7 +115,7 @@ for f in "$mnt"/EFI/Linux/tungsten_*.efi; do
   v=$(basename "$f"); v=${v#tungsten_}; v=${v%%[+.]*}
   case $keep in *" $v "*) ;; *) echo "  removing $(basename "$f")"; rm -f "$f" ;; esac
 done
-install -Dm444 "$uki" "$mnt/EFI/Linux/tungsten_${ver}+3-0.efi"
+install -Dm644 "$uki" "$mnt/EFI/Linux/tungsten_${ver}+3-0.efi"
 echo "  installed tungsten_${ver}+3-0.efi"
 EOF
   echo "Installed $ver. The TPM policy does not cover it yet: unlock with the passphrase,"

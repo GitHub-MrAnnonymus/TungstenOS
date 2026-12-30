@@ -24,6 +24,17 @@ rewrite_conf() {  # SED_SCRIPT
   rm -f "$tmp"
 }
 ESP=$(bootctl --print-esp-path 2>/dev/null) || exit 0
+
+# Until 2026-12-30 updates installed the UKI read-only, and systemd-boot does not count the
+# boots of a read-only file: no automatic fallback. Files still waiting for their first good
+# boot (+3-0 in the name) become writable, so they count from the next boot.
+for uki in "$ESP"/EFI/Linux/*+*.efi; do
+  if [ -f "$uki" ] && [ "$(stat -c %a "$uki")" = 400 ]; then
+    chmod u+w "$uki"
+    echo "boot counting enabled for ${uki##*/}"
+  fi
+done
+
 conf=$ESP/loader/loader.conf
 [ -f "$conf" ] || exit 0
 if ! grep -q '^console-mode' "$conf"; then

@@ -171,7 +171,7 @@ ESP=$(mktemp -d)
 mount "$esp_part" "$ESP"
 install -Dm644 "$BOOT" "$ESP/EFI/systemd/systemd-bootx64.efi"
 install -Dm644 "$BOOT" "$ESP/EFI/BOOT/BOOTX64.EFI"
-install -Dm444 "$UKI" "$ESP/EFI/Linux/${IMAGE_ID}_${VER}+3-0.efi"
+install -Dm644 "$UKI" "$ESP/EFI/Linux/${IMAGE_ID}_${VER}+3-0.efi"
 mkdir -p "$ESP/loader"
 # console-mode max: the menu would otherwise put the firmware console in text mode, often
 # 800x600, which simpledrm and Plymouth then inherit (/usr/lib/tungsten/loader-conf).
