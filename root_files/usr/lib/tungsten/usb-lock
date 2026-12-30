@@ -59,9 +59,11 @@ status() {
   done
   [ -e "$RUN/locked" ] && locked=true
   mkdir -p "$(dirname "$STATUS")"
+  # A name of its own: several units write the state at the same time during boot.
+  local new=$STATUS.new.$$
   local atboot=false; [ -e "$RUN/boot" ] && atboot=true
-  printf '{"locked": %s, "boot": %s, "external": %d, "disabled": %d}\n' "$locked" "$atboot" "$n_ext" "$n_locked" > "$STATUS.new"
-  chmod 0644 "$STATUS.new" && mv -f "$STATUS.new" "$STATUS"
+  printf '{"locked": %s, "boot": %s, "external": %d, "disabled": %d}\n' "$locked" "$atboot" "$n_ext" "$n_locked" > "$new"
+  chmod 0644 "$new" && mv -f "$new" "$STATUS"
 }
 
 lock_empty() {
