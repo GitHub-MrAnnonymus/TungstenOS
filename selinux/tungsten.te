@@ -984,6 +984,8 @@ fs_manage_dos_files(systemd_pcrphase_t)
 # (dontaudit), systemd-tpm2-setup found neither the disk nor the TPM, and failed where the
 # TPM has no endorsement key yet.
 allow systemd_pcrphase_t sysfs_t:filesystem getattr;
+# The same kind of check on /boot: is it the FAT file system of the ESP?
+allow systemd_pcrphase_t dosfs_t:filesystem getattr;
 
 # Flatpak binds host directories (the GTK settings, read-only; global override) over
 # mount points that bwrap creates in the app's data directory, ~/.var/app/<app>/.
