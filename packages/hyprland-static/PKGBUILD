@@ -1,13 +1,19 @@
-# Trial, never published: packages/hyprland with the hypr* libraries compiled into the
-# binary instead of loaded from /usr/lib. Clang CFI can only check calls into code it was
-# built with, so packages/hyprland has to exempt every type of these libraries (24 of its 29
-# exemptions); here cfi-ignorelist-static.txt leaves only the GL extension functions.
+# The published hyprland package: packages/hyprland (version, patches, dependencies) with
+# the hypr* libraries compiled into the binary instead of loaded from /usr/lib. Clang CFI
+# can only check calls into code it was built with, so with shared libraries every type of
+# these libraries has to be exempt (24 of packages/hyprland's 29 exemptions); here
+# cfi-ignorelist-static.txt leaves only the GL extension functions.
 #
 # Upstream does not support static builds: each library's CMakeLists.txt is changed from
 # SHARED to STATIC. The shared libraries stay installed for the other programs that use them.
 # The versions below must be the ones in Arch's [extra].
 #
-# Built by .github/workflows/cfi-trial.yml (package hyprland-static).
+# To go back to the shared libraries: build hyprland instead of hyprland-static in
+# .github/workflows/packages.yml and raise pkgrel in packages/hyprland.
+
+# Diagnose run on cerberus since 2026-12-30: failed checks are printed to the journal and
+# Hyprland keeps running. Remove this line (the default is trap) once it reports nothing.
+: "${TUNGSTEN_CFI=diagnose}"
 
 source ../hyprland/PKGBUILD
 
