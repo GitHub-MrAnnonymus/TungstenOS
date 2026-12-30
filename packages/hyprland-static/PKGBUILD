@@ -11,10 +11,6 @@
 # To go back to the shared libraries: build hyprland instead of hyprland-static in
 # .github/workflows/packages.yml and raise pkgrel in packages/hyprland.
 
-# Diagnose run on cerberus since 2026-12-30: failed checks are printed to the journal and
-# Hyprland keeps running. Remove this line (the default is trap) once it reports nothing.
-: "${TUNGSTEN_CFI=diagnose}"
-
 source ../hyprland/PKGBUILD
 
 _hyprutils=0.14.5
