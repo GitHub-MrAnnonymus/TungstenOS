@@ -6,7 +6,7 @@
 #
 # Upstream does not support static builds: each library's CMakeLists.txt is changed from
 # SHARED to STATIC. The shared libraries stay installed for the other programs that use them.
-# The versions below must be the ones in Arch's [extra].
+# scripts/update/hyprland-static.sh keeps the versions below at the ones in Arch's [extra].
 #
 # To go back to the shared libraries: build hyprland instead of hyprland-static in
 # .github/workflows/packages.yml and raise pkgrel in packages/hyprland.

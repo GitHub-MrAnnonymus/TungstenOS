@@ -98,6 +98,8 @@ run dux-search      scripts/update/git-tag.sh dux-search https://github.com/duxl
 run dux-qt-runtime  scripts/update/git-tag.sh dux-qt-runtime https://github.com/duxlabs-dev/dux-qt-runtime.git
 run aquamarine      scripts/update/aquamarine.sh
 run hyprland        scripts/update/hyprland.sh
+# After hyprland, which sets the pkgrel this one raises.
+run hyprland-static scripts/update/hyprland-static.sh
 run oo7             scripts/update/oo7.sh
 run ipkvm-os-services scripts/update/ipkvm-os-services.sh
 run zstd            scripts/update/zstd.sh
