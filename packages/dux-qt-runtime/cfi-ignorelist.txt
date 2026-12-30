@@ -39,6 +39,17 @@ src:*/c++/*/any
 src:*/QtGui/qopenglfunctions.h
 src:*/QtGui/qopenglextrafunctions.h
 #
+# From SIGILLs on cerberus (2026-12-30, Dux Shell 2.2.2 on 0.4.93): recoloring a theme icon
+# (iconimageprovider.cpp) uses the icon files QIconLoader found. Their class is private to
+# Qt and not exported, so the check knows no valid vtable for it and every call failed.
+[cfi-vcall]
+type:QIconLoaderEngineEntry
+#
+# Found in the same build, not yet hit: JsonAdapter fills a list<JsonObject> property
+# through the function pointers of its QQmlListProperty, which are in libQt6Qml.
+[cfi-icall]
+src:*src/io/jsonadapter.cpp
+#
 # Base-to-derived casts the check rejects although nothing is accessed through them:
 # - QObject::destroyed handlers cast the dying object back to its own type only to remove
 #   the pointer from a list (marked NOLINT upstream). By then the derived destructors have

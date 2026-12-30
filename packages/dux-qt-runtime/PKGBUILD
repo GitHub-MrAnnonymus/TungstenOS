@@ -22,7 +22,7 @@
 pkgname=dux-qt-runtime
 pkgver=0.4.93
 _commit=46e7e9d27ab3d12aef480b71084545b0ed2d98d2  # tag v0.4.93
-pkgrel=1
+pkgrel=2
 _qtver=6.12
 pkgdesc='Dux Labs Quickshell runtime as a shared library (Dux Shell, Dux Files, the greeter)'
 arch=(x86_64)
@@ -61,7 +61,7 @@ source=("git+$url.git#commit=${_commit}"
 sha256sums=('SKIP'
             'f86e8fc620ae809941ee230474f9a21d924fd3e9eddefa4a11f4f00e3c3df7c0'
             'eee33a5dbf87eb1c6d7e10b2f1fa726694da0e7c32ce7ea562073343a1cf7f7a'
-            '5362360bfdb22c94be27e0a9e68e8b01731735ca0e94ade99776ed46ace2d86c')
+            'b34be0703403625a2225696650d9a6ef9603b8897afbfa8428cbf39f78246737')
 
 if [ -n "${TUNGSTEN_CFI:-}" ]; then
 	makedepends+=(clang lld llvm compiler-rt)
