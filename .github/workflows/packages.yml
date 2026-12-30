@@ -220,7 +220,8 @@ jobs:
               return
             fi
             mkdir -p "/tmp/$name"
-            gh release download packages --repo "$GITHUB_REPOSITORY" \
+            # Two packages may need the same one: the second call finds it downloaded.
+            gh release download packages --repo "$GITHUB_REPOSITORY" --skip-existing \
               --dir "/tmp/$name" --pattern "$name-[0-9]*.pkg.tar.zst"
             sudo pacman -U --noconfirm /tmp/"$name"/*.pkg.tar.zst
           }
