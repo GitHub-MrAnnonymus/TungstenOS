@@ -4,7 +4,7 @@
 pkgname=dux-edit
 pkgver=2.2.2
 _commit=fe649cd9eee63717ae43aeb72591d49b17b15e0f  # tag v2.2.2
-pkgrel=1
+pkgrel=2
 pkgdesc='Dux Edit: text and Markdown editor in the Dux Shell style'
 arch=(x86_64)
 url='https://github.com/duxlabs-dev/dux-edit'

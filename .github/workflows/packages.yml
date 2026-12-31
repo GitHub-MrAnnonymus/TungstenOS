@@ -288,7 +288,7 @@ jobs:
         # No artifact at all when every misc package was already published.
         continue-on-error: true
         with: { path: new, merge-multiple: true }
-      - name: Sign packages and update the repo database
+      - name: Sign packages and build the repo database
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -367,6 +367,25 @@ jobs:
             cp "$f.tar.zst" "$f"; cp "$f.tar.zst.sig" "$f.sig"
           done
           sha256sum -- tungsten.db tungsten.files >> ../attest-subjects.txt
+
+      # SLSA build provenance (Sigstore; public in the Rekor log): ties each package built in
+      # this run and the new database to this workflow, run and commit. Check one with
+      # gh attestation verify <file> --repo <owner>/TungstenOS.
+      # This comes before the upload: a rerun keeps packages that are already published and
+      # does not attest them, so a package must never be published without its attestation.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: attest-subjects.txt
+
+      - name: Upload the packages and the repo database
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd repo
           # Packages first, database last: a client never sees a database that lists
           # packages not uploaded yet.
           gh release upload packages --clobber ./*.pkg.tar.zst ./*.pkg.tar.zst.sig
@@ -375,14 +394,6 @@ jobs:
           for asset in $(gh release view packages --json assets -q '.assets[].name'); do
             [ -e "$asset" ] || gh release delete-asset packages "$asset" -y
           done
-
-      # SLSA build provenance (Sigstore; public in the Rekor log): ties each package built in
-      # this run and the new database to this workflow, run and commit. Check one with
-      # gh attestation verify <file> --repo <owner>/TungstenOS.
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: attest-subjects.txt
 
       # The image build is started explicitly, so it also runs after package
       # builds started by the Update workflow.
