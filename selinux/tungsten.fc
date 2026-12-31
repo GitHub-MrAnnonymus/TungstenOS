@@ -108,3 +108,7 @@ HOME_DIR/\.cache/pika-backup(/.*)?			gen_context(system_u:object_r:tungsten_pika
 /usr/lib/fwupd/fwupd				--	gen_context(system_u:object_r:fwupd_exec_t)
 /var/lib/power-profiles-daemon(/.*)?			gen_context(system_u:object_r:tungsten_power_profiles_var_lib_t)
 /var/cache/fwupdmgr(/.*)?				gen_context(system_u:object_r:fwupd_cache_t)
+# fwupd starts this helper to see whether the CPU supports shadow stacks and IBT.
+/usr/lib/fwupd/fwupd-detect-cet			--	gen_context(system_u:object_r:bin_t)
+# Profile pictures of homed accounts (tungsten.te).
+/var/cache/systemd/home(/.*)?				gen_context(system_u:object_r:tungsten_homed_blob_t)

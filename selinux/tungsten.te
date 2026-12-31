@@ -2645,7 +2645,7 @@ gen_require(`
 	type accountsd_t, devicekit_power_t, power_profilesd_t, fwupd_t, user_t, sysadm_t;
 	type systemd_logind_t;
 ')
-# TEMPORARY: permissive for the first image, to collect what they need on cerberus and
+# TEMPORARY: permissive for the first images, to collect what they need on cerberus and
 # raptor. Enforcing once their logs are clean. (fwupd_t includes fwupd-refresh.service,
 # which was enforcing before.)
 permissive accountsd_t;
@@ -2669,3 +2669,55 @@ type tungsten_power_profiles_var_lib_t;
 files_type(tungsten_power_profiles_var_lib_t)
 manage_dirs_pattern(power_profilesd_t, tungsten_power_profiles_var_lib_t, tungsten_power_profiles_var_lib_t)
 manage_files_pattern(power_profilesd_t, tungsten_power_profiles_var_lib_t, tungsten_power_profiles_var_lib_t)
+
+# Files sent over the system bus: the bus receives them and passes them on, and drops the
+# connection when it may not ("The connection is closed", hidden by dontaudit). fwupdmgr
+# hands the downloaded metadata and firmware to fwupd as a memfd, run by the user, the
+# administrator or fwupd-refresh.service (in fwupd_t).
+gen_require(`
+	type system_dbusd_t, user_tmpfs_t, fwupd_tmpfs_t, fwupd_conf_t, udev_runtime_t, cgroup_t;
+	type systemd_homed_t, systemd_homework_t, systemd_unit_t, flatpak_content_t;
+	type xdg_data_t, xdg_cache_t;
+')
+dbus_system_bus_receive_file_handle(user_t, user_tmpfs_t)
+dbus_system_bus_receive_file_handle(fwupd_t, fwupd_tmpfs_t)
+allow fwupd_t { user_t sysadm_t }:fd use;
+allow fwupd_t user_tmpfs_t:file { map rw_inherited_file_perms };
+
+# Changing the profile picture or name of a homed account: accounts-daemon sends homed the
+# new record and the picture (a memfd), and homed's worker stores the picture in the home
+# and in /var/cache/systemd/home, where the login screen and the shell read it.
+type tungsten_accountsd_tmpfs_t;
+files_tmpfs_file(tungsten_accountsd_tmpfs_t)
+fs_tmpfs_filetrans(accountsd_t, tungsten_accountsd_tmpfs_t, file)
+allow accountsd_t tungsten_accountsd_tmpfs_t:file manage_file_perms;
+dbus_system_bus_receive_file_handle(accountsd_t, tungsten_accountsd_tmpfs_t)
+allow { systemd_homed_t systemd_homework_t } accountsd_t:fd use;
+allow { systemd_homed_t systemd_homework_t } tungsten_accountsd_tmpfs_t:file rw_inherited_file_perms;
+systemd_dbus_chat_homed(accountsd_t)
+type tungsten_homed_blob_t;
+files_type(tungsten_homed_blob_t)
+manage_dirs_pattern({ systemd_homed_t systemd_homework_t }, tungsten_homed_blob_t, tungsten_homed_blob_t)
+manage_files_pattern({ systemd_homed_t systemd_homework_t }, tungsten_homed_blob_t, tungsten_homed_blob_t)
+list_dirs_pattern({ accountsd_t user_t }, tungsten_homed_blob_t, tungsten_homed_blob_t)
+read_files_pattern({ accountsd_t user_t }, tungsten_homed_blob_t, tungsten_homed_blob_t)
+allow user_t tungsten_homed_blob_t:file map;
+
+# From the first permissive boot on cerberus (2026-12-31):
+files_read_etc_runtime_files(accountsd_t)	# /etc/machine-id
+files_watch_usr_dirs(accountsd_t)
+allow accountsd_t systemd_unit_t:lnk_file read;	# which display manager is enabled
+udev_read_runtime_files(devicekit_power_t)
+udev_read_runtime_files(power_profilesd_t)
+dev_watch_sysfs_dirs(power_profilesd_t)
+manage_files_pattern(fwupd_t, fwupd_conf_t, fwupd_conf_t)
+allow fwupd_t self:unix_dgram_socket create_socket_perms;
+allow fwupd_t cgroup_t:file rw_file_perms;	# its own memory.pressure
+libs_watch_lib_dirs(fwupd_t)
+# Before a firmware update it has systemd-pcrlock loosen the TPM policy, so the disk still
+# unlocks after the measurements change.
+init_search_var_lib_dirs(fwupd_t)
+init_stream_connect_script(fwupd_t)
+# GLib looks for user and Flatpak data that these services do not use.
+dontaudit accountsd_t flatpak_content_t:dir search;
+dontaudit { accountsd_t fwupd_t } { xdg_data_t xdg_cache_t }:dir search;
