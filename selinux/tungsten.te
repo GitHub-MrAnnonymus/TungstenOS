@@ -2645,16 +2645,8 @@ gen_require(`
 	type accountsd_t, devicekit_power_t, power_profilesd_t, fwupd_t, user_t, sysadm_t;
 	type systemd_logind_t;
 ')
-# TEMPORARY: permissive for the first images, to collect what they need on cerberus and
-# raptor. Enforcing once their logs are clean. (fwupd_t includes fwupd-refresh.service,
-# which was enforcing before.)
-permissive accountsd_t;
-permissive devicekit_power_t;
-permissive power_profilesd_t;
-permissive fwupd_t;
 
-# Other programs stay enforcing, so the messages they send to these services need their
-# rules from the start. Firmware tools: fwupdmgr and busctl, as the user (polkit decides
+# Firmware tools: fwupdmgr and busctl, as the user (polkit decides
 # what is allowed) and as the administrator. fwupd-refresh.service and the guard check run
 # fwupdmgr in fwupd_t as well, so fwupd_t also talks to itself.
 allow { user_t sysadm_t fwupd_t } fwupd_t:dbus send_msg;
@@ -2703,7 +2695,7 @@ list_dirs_pattern({ accountsd_t user_t }, tungsten_homed_blob_t, tungsten_homed_
 read_files_pattern({ accountsd_t user_t }, tungsten_homed_blob_t, tungsten_homed_blob_t)
 allow user_t tungsten_homed_blob_t:file map;
 
-# From the first permissive boot on cerberus (2026-12-31):
+# From the permissive boots on cerberus (2026-12-31):
 files_read_etc_runtime_files(accountsd_t)	# /etc/machine-id
 files_watch_usr_dirs(accountsd_t)
 allow accountsd_t systemd_unit_t:lnk_file read;	# which display manager is enabled
