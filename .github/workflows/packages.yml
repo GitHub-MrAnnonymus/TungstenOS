@@ -302,9 +302,20 @@ jobs:
 
           mkdir repo
           # Carry over packages from groups not rebuilt in this run.
-          gh release view packages >/dev/null 2>&1 || gh release create packages --prerelease --latest=false \
-            --title "Package repository" --notes "pacman repo [tungsten]. Not an OS release."
-          gh release download packages --dir repo --pattern '*.pkg.tar.zst*' --pattern 'tungsten.db*' --pattern 'tungsten.files*' || :
+          if gh release view packages >/dev/null 2>&1; then
+            # An interrupted upload can leave an unfinished file, which can't be downloaded.
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/packages" \
+              --jq '.assets[] | select(.state != "uploaded") | .id' > unfinished.txt
+            while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+            done < unfinished.txt
+            # A failed download stops the job: a package missing here would be dropped from
+            # the database and deleted from the release.
+            gh release download packages --dir repo --pattern '*.pkg.tar.zst*' --pattern 'tungsten.db*' --pattern 'tungsten.files*'
+          else
+            gh release create packages --prerelease --latest=false \
+              --title "Package repository" --notes "pacman repo [tungsten]. Not an OS release."
+          fi
           for f in repo/tungsten.db repo/tungsten.files; do [ -f "$f" ] && mv "$f" "$f.tar.zst"; done
           rm -f repo/tungsten.db.sig repo/tungsten.files.sig
 
@@ -312,6 +323,18 @@ jobs:
           # rebuild of a version that is already published is dropped (only a new
           # version publishes new bytes). Debug packages are skipped.
           rm -f repo/*-debug-*.pkg.tar.zst*
+
+          # An interrupted upload can also lose a signature. Sign such a package again, but
+          # only if its provenance proves that this workflow built it.
+          for p in repo/*.pkg.tar.zst; do
+            if [ ! -e "$p" ] || [ -e "$p.sig" ]; then continue; fi
+            echo "signature missing, signing again: $(basename "$p")"
+            gh attestation verify "$p" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/packages.yml" \
+              --source-ref refs/heads/master --deny-self-hosted-runners > /dev/null
+            gpg --batch --yes --local-user "$KEY" --detach-sign --output "$p.sig" "$p"
+          done
+
           : > built.txt
           mkdir -p new
           find new -name '*.pkg.tar.zst' ! -name '*-debug-*' -print0 | while IFS= read -r -d '' p; do
@@ -386,10 +409,34 @@ jobs:
         run: |
           set -euo pipefail
           cd repo
+          # Prints the given files that the release lacks or holds with other content.
+          not_published() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/packages" \
+              --jq '.assets[] | select(.state == "uploaded") | "\(.digest) \(.name)"' > ../published.txt
+            local file digest
+            for file in "$@"; do
+              digest=$(sha256sum < "$file" | cut -d' ' -f1)
+              grep -qxF "sha256:$digest $file" ../published.txt || echo "$file"
+            done
+          }
+
+          # Published files stay untouched: --clobber deletes a file before uploading it
+          # again, so an interrupted run would lose it.
+          not_published *.pkg.tar.zst *.pkg.tar.zst.sig > ../to-upload.txt
+          mapfile -t files < ../to-upload.txt
           # Packages first, database last: a client never sees a database that lists
           # packages not uploaded yet.
-          gh release upload packages --clobber ./*.pkg.tar.zst ./*.pkg.tar.zst.sig
+          if [ "${#files[@]}" -gt 0 ]; then
+            printf 'uploading: %s\n' "${files[@]}"
+            gh release upload packages --clobber "${files[@]}"
+          fi
           gh release upload packages --clobber tungsten.files tungsten.files.sig tungsten.db tungsten.db.sig
+
+          not_published *.pkg.tar.zst *.pkg.tar.zst.sig tungsten.{files,db}{,.sig} > ../missing.txt
+          if [ -s ../missing.txt ]; then
+            echo "::error::not on the release after the upload: $(tr '\n' ' ' < ../missing.txt)"
+            exit 1
+          fi
           # Only now remove packages the new database no longer lists.
           for asset in $(gh release view packages --json assets -q '.assets[].name'); do
             [ -e "$asset" ] || gh release delete-asset packages "$asset" -y
