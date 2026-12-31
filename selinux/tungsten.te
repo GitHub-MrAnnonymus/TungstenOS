@@ -2713,3 +2713,89 @@ init_stream_connect_script(fwupd_t)
 # GLib looks for user and Flatpak data that these services do not use.
 dontaudit accountsd_t flatpak_content_t:dir search;
 dontaudit { accountsd_t fwupd_t } { xdg_data_t xdg_cache_t }:dir search;
+
+########################################
+# dnscrypt-proxy and ntpd-rs: both handle answers from the internet and ran in initrc_t,
+# which may do nearly everything. refpolicy has nothing for dnscrypt-proxy; its ntpd_t is
+# written for the old ntpd (runs shells, reloads systemd), far more than ntpd-rs needs.
+# Neither runs other programs.
+
+gen_require(`
+	type user_t, sysadm_t;
+')
+
+# dnscrypt-proxy: answers DNS on 127.0.0.1:53 and asks the encrypted servers.
+type tungsten_dnscrypt_t;
+type tungsten_dnscrypt_exec_t;
+init_daemon_domain(tungsten_dnscrypt_t, tungsten_dnscrypt_exec_t)
+type tungsten_dnscrypt_cache_t;
+files_type(tungsten_dnscrypt_cache_t)
+type tungsten_dnscrypt_var_lib_t;
+files_type(tungsten_dnscrypt_var_lib_t)
+type tungsten_dnscrypt_log_t;
+logging_log_file(tungsten_dnscrypt_log_t)
+# Refusals are logged, not enforced, until its needs are known.
+permissive tungsten_dnscrypt_t;
+
+allow tungsten_dnscrypt_t self:capability net_bind_service;
+allow tungsten_dnscrypt_t self:process { getsched signal };
+allow tungsten_dnscrypt_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_dnscrypt_t self:unix_dgram_socket create_socket_perms;
+allow tungsten_dnscrypt_t self:tcp_socket create_stream_socket_perms;
+allow tungsten_dnscrypt_t self:udp_socket create_socket_perms;
+corenet_tcp_bind_generic_node(tungsten_dnscrypt_t)
+corenet_udp_bind_generic_node(tungsten_dnscrypt_t)
+corenet_tcp_bind_dns_port(tungsten_dnscrypt_t)
+corenet_udp_bind_dns_port(tungsten_dnscrypt_t)
+# DNS over HTTPS and the server lists (443). Plain DNS (53), only to look up the names of
+# those servers, comes with sysnet_dns_name_resolve, as do the network interfaces, which it
+# checks for changes. A server on an unusual TCP port needs a rule here.
+corenet_tcp_connect_http_port(tungsten_dnscrypt_t)
+sysnet_dns_name_resolve(tungsten_dnscrypt_t)
+# The Go runtime: CPU limit of its cgroup, huge page size, listen backlog.
+kernel_read_system_state(tungsten_dnscrypt_t)
+kernel_read_net_sysctls(tungsten_dnscrypt_t)
+fs_search_cgroup_dirs(tungsten_dnscrypt_t)
+fs_read_cgroup_files(tungsten_dnscrypt_t)
+dev_read_sysfs(tungsten_dnscrypt_t)
+dev_read_urand(tungsten_dnscrypt_t)
+files_read_etc_files(tungsten_dnscrypt_t)
+miscfiles_read_localization(tungsten_dnscrypt_t)
+miscfiles_read_generic_certs(tungsten_dnscrypt_t)
+logging_send_syslog_msg(tungsten_dnscrypt_t)
+
+# Server lists; the optional log files; the certificate of the optional local DoH server.
+# They lie in private/ directories (DynamicUser), reached through symlinks.
+files_search_var_lib(tungsten_dnscrypt_t)
+logging_search_logs(tungsten_dnscrypt_t)
+manage_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_cache_t, tungsten_dnscrypt_cache_t)
+manage_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_log_t, tungsten_dnscrypt_log_t)
+read_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_var_lib_t, tungsten_dnscrypt_var_lib_t)
+allow tungsten_dnscrypt_t { tungsten_dnscrypt_cache_t tungsten_dnscrypt_log_t tungsten_dnscrypt_var_lib_t }:lnk_file read_lnk_file_perms;
+# Its tests by hand (dnscrypt-proxy -check, -resolve) run with the rights of the caller.
+can_exec({ user_t sysadm_t }, tungsten_dnscrypt_exec_t)
+
+# ntpd-rs: time from NTS servers. Only a client: no NTP server, no status socket (ntp.toml).
+type tungsten_ntp_t;
+type tungsten_ntp_exec_t;
+init_daemon_domain(tungsten_ntp_t, tungsten_ntp_exec_t)
+# Refusals are logged, not enforced, until its needs are known.
+permissive tungsten_ntp_t;
+
+allow tungsten_ntp_t self:capability sys_time;
+allow tungsten_ntp_t self:process { getsched signal };
+allow tungsten_ntp_t self:fifo_file rw_fifo_file_perms;
+allow tungsten_ntp_t self:unix_stream_socket create_stream_socket_perms;
+allow tungsten_ntp_t self:tcp_socket create_stream_socket_perms;
+allow tungsten_ntp_t self:udp_socket create_socket_perms;
+corenet_udp_bind_generic_node(tungsten_ntp_t)
+# The NTS key exchange (TLS, 4460); the time itself comes over UDP.
+corenet_tcp_connect_ntske_port(tungsten_ntp_t)
+sysnet_dns_name_resolve(tungsten_ntp_t)
+kernel_read_system_state(tungsten_ntp_t)
+fs_search_cgroup_dirs(tungsten_ntp_t)
+fs_read_cgroup_files(tungsten_ntp_t)
+dev_read_urand(tungsten_ntp_t)
+files_read_etc_files(tungsten_ntp_t)
+miscfiles_read_localization(tungsten_ntp_t)
+miscfiles_read_generic_certs(tungsten_ntp_t)

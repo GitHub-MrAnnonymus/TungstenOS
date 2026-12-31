@@ -114,3 +114,10 @@ HOME_DIR/\.cache/pika-backup(/.*)?			gen_context(system_u:object_r:tungsten_pika
 /usr/lib/fwupd/fwupd-detect-cet			--	gen_context(system_u:object_r:bin_t)
 # Profile pictures of homed accounts (tungsten.te).
 /var/cache/systemd/home(/.*)?				gen_context(system_u:object_r:tungsten_homed_blob_t)
+# Encrypted DNS and network time, each in its own domain (tungsten.te). The paths also cover
+# the private/ directories (DynamicUser), which refpolicy maps to these.
+/usr/bin/dnscrypt-proxy				--	gen_context(system_u:object_r:tungsten_dnscrypt_exec_t)
+/var/cache/dnscrypt-proxy(/.*)?				gen_context(system_u:object_r:tungsten_dnscrypt_cache_t)
+/var/lib/dnscrypt-proxy(/.*)?				gen_context(system_u:object_r:tungsten_dnscrypt_var_lib_t)
+/var/log/dnscrypt-proxy(/.*)?				gen_context(system_u:object_r:tungsten_dnscrypt_log_t)
+/usr/bin/ntp-daemon				--	gen_context(system_u:object_r:tungsten_ntp_exec_t)
