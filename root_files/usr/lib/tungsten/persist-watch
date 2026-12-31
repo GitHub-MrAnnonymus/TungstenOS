@@ -2,8 +2,8 @@
 # Watches the places where something can make itself start with every login or session,
 # the first thing an attacker who ran code as the user once would change:
 #   user units (~/.config/systemd/user), autostart and environment files, uwsm's env,
-#   shell start files, exec lines of the Hyprland configuration, Dux Shell plugins (QML the
-#   shell runs), Flatpak overrides (the user's and the system's), launcher entries.
+#   shell start files, exec lines of the Hyprland configuration, Dux Shell and Dux Edit
+#   plugins (QML they run), Flatpak overrides (the user's and the system's), launcher entries.
 # Root keeps the baseline (/var/lib/tungsten/persist, unreadable for users), so code running
 # as the user cannot accept its own change; accepting asks for the administrator (run0).
 #
@@ -22,7 +22,7 @@ MAXDIFF=60   # diff lines per change shown in Tungsten Guard
 watched() {
   local h=$1 f
   find "$h/.config/systemd/user" "$h/.config/autostart" "$h/.config/environment.d" \
-       "$h/.config/uwsm" "$h/.config/hypr" "$h/.config/dms/plugins" \
+       "$h/.config/uwsm" "$h/.config/hypr" "$h/.config/dms/plugins" "$h/.config/dux/edit/plugins" \
        "$h/.local/share/flatpak/overrides" "$h/.local/share/applications" \
        /var/lib/flatpak/overrides \
        -xdev \( -type f -o -type l \) -print0 2>/dev/null

@@ -1,0 +1,11 @@
+# Defaults of the image; a choice in ~/.config/mimeapps.list comes first.
+[Default Applications]
+text/plain=dev.duxlabs.edit.desktop
+text/markdown=dev.duxlabs.edit.desktop
+text/x-log=dev.duxlabs.edit.desktop
+text/csv=dev.duxlabs.edit.desktop
+text/x-patch=dev.duxlabs.edit.desktop
+application/json=dev.duxlabs.edit.desktop
+application/xml=dev.duxlabs.edit.desktop
+application/yaml=dev.duxlabs.edit.desktop
+application/toml=dev.duxlabs.edit.desktop

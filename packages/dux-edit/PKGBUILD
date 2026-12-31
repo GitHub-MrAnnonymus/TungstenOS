@@ -1,0 +1,63 @@
+# Built from source; not in Arch's repositories (the AUR has prebuilt binaries only).
+# Tags are unsigned: pinned by commit.
+
+pkgname=dux-edit
+pkgver=2.2.2
+_commit=fe649cd9eee63717ae43aeb72591d49b17b15e0f  # tag v2.2.2
+pkgrel=1
+pkgdesc='Dux Edit: text and Markdown editor in the Dux Shell style'
+arch=(x86_64)
+url='https://github.com/duxlabs-dev/dux-edit'
+license=(MIT)
+# The UI runs in dedit itself (dedit qs), from libdux-qt-runtime.so.0.
+depends=(dux-qt-runtime qt6-declarative hicolor-icon-theme)
+makedepends=(git go)
+optdepends=('hunspell: spellcheck, with a dictionary such as hunspell-en_us')
+provides=(dedit)
+options=(!debug)  # linked without symbols
+source=("git+https://github.com/duxlabs-dev/dux-edit.git#commit=${_commit}"
+        "git+https://github.com/duxlabs-dev/dux-qml-common.git"
+        0001-markdown-remote-images.patch)
+sha256sums=('SKIP' 'SKIP' '9c93ecce912557390f2fb93f7fa6e94c69ff08ce9eac60f16ad5df2d99ce63e8')
+
+prepare() {
+  cd dux-edit
+  # Only the QML assets: the dux-qt-runtime submodule is for embedding the runtime, which
+  # comes from its own package (QTRUNTIME=0).
+  git submodule init dux-qml-common
+  git config submodule.dux-qml-common.url "$srcdir/dux-qml-common"
+  git -c protocol.file.allow=always submodule update dux-qml-common
+  patch -Np1 -i ../0001-markdown-remote-images.patch
+}
+
+_go_environment() {
+  export CGO_ENABLED=0 GOTOOLCHAIN=local GOPATH="$srcdir/gopath"
+  export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+}
+
+build() {
+  cd dux-edit
+  _go_environment
+  # The QML UI is embedded in the binary.
+  make build QTRUNTIME=0 VERSION="$pkgver" COMMIT="${_commit:0:8}" \
+    BUILD_TIME="$(date -u -d "@${SOURCE_DATE_EPOCH:-0}" '+%Y-%m-%d_%H:%M:%S')"
+}
+
+check() {
+  cd dux-edit/core
+  _go_environment
+  go test ./internal/markdown/  # the patch above has its test there
+}
+
+package() {
+  cd dux-edit
+  # As upstream's make install, without the polkit action: it opens and saves files of root
+  # through pkexec, which TungstenOS does not have (run0 nano <file> instead).
+  make install-metainfo DESTDIR="$pkgdir" PREFIX=/usr
+  install -Dm755 core/bin/dedit "$pkgdir/usr/bin/dedit"
+  install -Dm644 assets/dev.duxlabs.edit.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.duxlabs.edit.svg"
+  install -Dm644 assets/dev.duxlabs.edit.desktop \
+    "$pkgdir/usr/share/applications/dev.duxlabs.edit.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

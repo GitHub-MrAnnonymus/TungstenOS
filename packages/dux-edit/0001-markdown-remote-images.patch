@@ -1,0 +1,58 @@
+The Markdown preview turns remote images into links, so opening a document contacts nobody.
+It looked at the address as written, before backslashes and entities are resolved, so
+![](http&#58;//host/a.png) was loaded. Check the resolved address, and every scheme.
+
+diff --git a/core/internal/markdown/markdown.go b/core/internal/markdown/markdown.go
+index bc83fe4..206ee88 100644
+--- a/core/internal/markdown/markdown.go
++++ b/core/internal/markdown/markdown.go
+@@ -233,6 +233,10 @@ func (r *qtRenderer) renderAutoLink(w util.BufWriter, source []byte, node ast.No
+ 	return ast.WalkContinue, nil
+ }
+ 
++// remotePattern matches an address with a scheme or a host. It is tried on the decoded address: the
++// source can spell one with escapes, as in "http&#58;//host/a.png". Embedded images (data:) are local.
++var remotePattern = regexp.MustCompile(`(?i)^\s*(//|[a-z][a-z0-9+.-]*:)`)
++
+ // Remote images become links so the preview never fetches anything.
+ func (r *qtRenderer) renderImage(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+ 	if !entering {
+@@ -240,9 +244,8 @@ func (r *qtRenderer) renderImage(w util.BufWriter, source []byte, node ast.Node,
+ 	}
+ 	n := node.(*ast.Image)
+ 	alt := altText(source, n)
+-	dest := string(n.Destination)
+-	lower := strings.ToLower(dest)
+-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
++	escaped := util.URLEscape(n.Destination, true)
++	if remotePattern.Match(escaped) && !bytes.HasPrefix(bytes.ToLower(escaped), []byte("data:")) {
+ 		if len(alt) == 0 {
+ 			alt = n.Destination
+ 		}
+@@ -252,7 +255,6 @@ func (r *qtRenderer) renderImage(w util.BufWriter, source []byte, node ast.Node,
+ 		return ast.WalkSkipChildren, nil
+ 	}
+ 	_, _ = w.WriteString(`<img src="`)
+-	escaped := util.URLEscape(n.Destination, true)
+ 	if !html.IsDangerousURL(escaped) {
+ 		_, _ = w.Write(util.EscapeHTML(escaped))
+ 	}
+diff --git a/core/internal/markdown/markdown_test.go b/core/internal/markdown/markdown_test.go
+index 4bd4cb0..f3f534d 100644
+--- a/core/internal/markdown/markdown_test.go
++++ b/core/internal/markdown/markdown_test.go
+@@ -52,3 +52,14 @@ func TestStrikethroughAndLinks(t *testing.T) {
+ 	assert.Contains(t, html, "<s>gone</s>")
+ 	assert.Contains(t, html, `<a href="https://example.com" style="color:#00ff00">site</a>`)
+ }
++
++func TestRenderRemoteImageSpelledWithEscapes(t *testing.T) {
++	for _, dest := range []string{"http&#58;//example.com/a.png", `http\://example.com/a.png`, "HTTPS&colon;//example.com/a.png", "ftp://example.com/a.png", "//example.com/a.png"} {
++		html, err := Render("![a]("+dest+")\n", Options{})
++		require.NoError(t, err)
++		assert.NotContains(t, html, "<img", dest)
++	}
++	html, err := Render("![a](img/a.png)\n", Options{})
++	require.NoError(t, err)
++	assert.Contains(t, html, `<img src="img/a.png"`)
++}
