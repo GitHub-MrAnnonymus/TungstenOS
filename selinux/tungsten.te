@@ -2721,7 +2721,7 @@ dontaudit { accountsd_t fwupd_t } { xdg_data_t xdg_cache_t }:dir search;
 # Neither runs other programs.
 
 gen_require(`
-	type user_t, sysadm_t;
+	type user_t, sysadm_t, bin_t, systemd_unit_t, ntpd_t, ntpd_unit_t;
 ')
 
 # dnscrypt-proxy: answers DNS on 127.0.0.1:53 and asks the encrypted servers.
@@ -2734,8 +2734,6 @@ type tungsten_dnscrypt_var_lib_t;
 files_type(tungsten_dnscrypt_var_lib_t)
 type tungsten_dnscrypt_log_t;
 logging_log_file(tungsten_dnscrypt_log_t)
-# Refusals are logged, not enforced, until its needs are known.
-permissive tungsten_dnscrypt_t;
 
 allow tungsten_dnscrypt_t self:capability net_bind_service;
 allow tungsten_dnscrypt_t self:process { getsched signal };
@@ -2772,6 +2770,9 @@ manage_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_cache_t, tungsten_dn
 manage_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_log_t, tungsten_dnscrypt_log_t)
 read_files_pattern(tungsten_dnscrypt_t, tungsten_dnscrypt_var_lib_t, tungsten_dnscrypt_var_lib_t)
 allow tungsten_dnscrypt_t { tungsten_dnscrypt_cache_t tungsten_dnscrypt_log_t tungsten_dnscrypt_var_lib_t }:lnk_file read_lnk_file_perms;
+# At start it looks for the service manager: /run/systemd/system, and its tools in PATH
+# (permissive run on cerberus, 2026-12-31).
+allow tungsten_dnscrypt_t { bin_t systemd_unit_t }:dir search_dir_perms;
 # Its tests by hand (dnscrypt-proxy -check, -resolve) run with the rights of the caller.
 can_exec({ user_t sysadm_t }, tungsten_dnscrypt_exec_t)
 
@@ -2779,8 +2780,6 @@ can_exec({ user_t sysadm_t }, tungsten_dnscrypt_exec_t)
 type tungsten_ntp_t;
 type tungsten_ntp_exec_t;
 init_daemon_domain(tungsten_ntp_t, tungsten_ntp_exec_t)
-# Refusals are logged, not enforced, until its needs are known.
-permissive tungsten_ntp_t;
 
 allow tungsten_ntp_t self:capability sys_time;
 allow tungsten_ntp_t self:process { getsched signal };
@@ -2799,3 +2798,7 @@ dev_read_urand(tungsten_ntp_t)
 files_read_etc_files(tungsten_ntp_t)
 miscfiles_read_localization(tungsten_ntp_t)
 miscfiles_read_generic_certs(tungsten_ntp_t)
+# timedatectl shows whether time synchronization is on: timedated (in ntpd_t) asks for the
+# state of ntpd-rs.service, which refpolicy labels as a unit of ntpd. Without this it failed
+# as a whole ("Failed to query server: Access denied").
+allow ntpd_t ntpd_unit_t:service status;
