@@ -503,6 +503,9 @@ done
 # daemon is D-Bus activatable, so "disabled" is not enough to keep the machine from
 # announcing itself on every network. Network printers are added by address.
 systemctl mask avahi-daemon.service avahi-daemon.socket
+# passim shares downloaded firmware metadata with other machines on the network. It comes
+# in with fwupd, finds its peers through avahi (masked above), and fwupd works without it.
+systemctl mask passim.service
 # pacman's keyring agents (sockets for /etc/pacman.d/gnupg, enabled by the pacman package)
 # and the weekly key refresh over the network, both as root: pacman installs nothing on
 # an installed system (images and extensions come signed, checked by sysupdate).

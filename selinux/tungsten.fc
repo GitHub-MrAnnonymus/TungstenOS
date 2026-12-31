@@ -106,6 +106,8 @@ HOME_DIR/\.cache/pika-backup(/.*)?			gen_context(system_u:object_r:tungsten_pika
 /usr/lib/upowerd				--	gen_context(system_u:object_r:devicekit_power_exec_t)
 /usr/lib/power-profiles-daemon			--	gen_context(system_u:object_r:power_profilesd_exec_t)
 /usr/lib/fwupd/fwupd				--	gen_context(system_u:object_r:fwupd_exec_t)
+# Runs in the domain of NetworkManager itself, as refpolicy has it for /usr/libexec.
+/usr/lib/nm-dispatcher				--	gen_context(system_u:object_r:NetworkManager_exec_t)
 /var/lib/power-profiles-daemon(/.*)?			gen_context(system_u:object_r:tungsten_power_profiles_var_lib_t)
 /var/cache/fwupdmgr(/.*)?				gen_context(system_u:object_r:fwupd_cache_t)
 # fwupd starts this helper to see whether the CPU supports shadow stacks and IBT.
