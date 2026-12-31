@@ -86,8 +86,9 @@ if [ -e /dev/tpmrm0 ]; then
 fi
 # Disk unlock, as tungsten-audit sees it: bound with pcrlock (with or without PIN), a
 # passphrase only, or repart's TPM key without pcrlock (any TungstenOS boot unlocks it).
+# Errors go to the journal: "unknown" alone does not say what went wrong.
 disk=unknown
-if meta=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root 2>/dev/null); then
+if meta=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root); then
   disk=$(jq -r '[.tokens[] | select(.type == "systemd-tpm2")] as $t
     | if ($t | map(select(."tpm2_pcrlock" == true)) | length) > 0 then
         (if ($t | map(select(."tpm2-pin" == true)) | length) > 0 then "tpm-pin" else "tpm" end)

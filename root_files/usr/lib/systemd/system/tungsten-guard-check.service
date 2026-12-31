@@ -12,10 +12,11 @@ IOSchedulingClass=idle
 MemoryDenyWriteExecute=yes
 # Sandbox: reads the system state (LUKS header, dm-verity, TPM, EFI variables) and the users'
 # startup entries (persist-watch, read-only), writes /run/tungsten-guard, persist-watch's
-# baseline and Flatpak's summary cache. Keeps root's capabilities and devices: the device
-# mapper, the disk and the TPM need them.
+# baseline and Flatpak's summary cache. cryptsetup takes a lock in /run/cryptsetup before it
+# reads the LUKS header. Keeps root's capabilities and devices: the device mapper, the disk
+# and the TPM need them.
 ProtectSystem=strict
-ReadWritePaths=/run/tungsten-guard /var/lib/tungsten -/var/lib/flatpak
+ReadWritePaths=/run/tungsten-guard /var/lib/tungsten -/var/lib/flatpak -/run/cryptsetup
 ProtectHome=read-only
 PrivateTmp=yes
 CacheDirectory=tungsten-guard
