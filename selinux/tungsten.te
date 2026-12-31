@@ -2635,3 +2635,37 @@ dontaudit user_gkeyringd_t systemd_user_runtime_t:dir search;
 allow systemd_logind_t { chromium_t tungsten_flatpak_t }:dir search;
 allow systemd_logind_t { chromium_t tungsten_flatpak_t }:file { getattr open read };
 dontaudit user_gkeyringd_t self:cap_userns sys_ptrace;
+
+########################################
+# accounts-daemon, upowerd, power-profiles-daemon and fwupd: refpolicy has a domain for
+# each, but their Arch paths had no label (tungsten.fc), so they ran in init_t, which may do
+# nearly everything. What refpolicy leaves out:
+
+gen_require(`
+	type accountsd_t, devicekit_power_t, power_profilesd_t, fwupd_t, user_t, sysadm_t;
+	type systemd_logind_t;
+')
+# TEMPORARY: permissive for the first image, to collect what they need on cerberus and
+# raptor. Enforcing once their logs are clean. (fwupd_t includes fwupd-refresh.service,
+# which was enforcing before.)
+permissive accountsd_t;
+permissive devicekit_power_t;
+permissive power_profilesd_t;
+permissive fwupd_t;
+
+# Other programs stay enforcing, so the messages they send to these services need their
+# rules from the start. Firmware tools: fwupdmgr and busctl, as the user (polkit decides
+# what is allowed) and as the administrator. fwupd-refresh.service and the guard check run
+# fwupdmgr in fwupd_t as well, so fwupd_t also talks to itself.
+allow { user_t sysadm_t fwupd_t } fwupd_t:dbus send_msg;
+allow fwupd_t { user_t sysadm_t }:dbus send_msg;
+# power-profiles-daemon follows the battery state that upowerd reports.
+devicekit_dbus_chat_power(power_profilesd_t)
+# fwupd blocks shutdown while it writes firmware; logind looks up who asks (/proc/<pid>).
+ps_process_pattern(systemd_logind_t, fwupd_t)
+
+# The chosen power profile, kept across reboots.
+type tungsten_power_profiles_var_lib_t;
+files_type(tungsten_power_profiles_var_lib_t)
+manage_dirs_pattern(power_profilesd_t, tungsten_power_profiles_var_lib_t, tungsten_power_profiles_var_lib_t)
+manage_files_pattern(power_profilesd_t, tungsten_power_profiles_var_lib_t, tungsten_power_profiles_var_lib_t)
