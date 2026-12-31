@@ -64,9 +64,13 @@ fi
 
 # Firmware from the LVFS, through fwupd: device firmware and the UEFI revocation list (dbx),
 # which only applies where Microsoft's KEK is enrolled (enroll-secureboot.sh --trust=microsoft).
+# Not the additions to the trusted certificates (db, KEK), which fwupd offers as updates too:
+# which ones the machine trusts was chosen at enrollment (Microsoft UEFI CA 2023, for the
+# boot loaders of other systems, is off by default), so a missing one is not out of date.
 fw='[]'
 if j=$(fwupdmgr get-updates --json --no-unreported-check --no-metadata-check 2>/dev/null); then
   fw=$(jq -c '[.Devices[]? | select((.Releases // []) | length > 0)
+      | select((.Plugin // "") | IN("uefi_db", "uefi_kek") | not)
       | {name: .Name, version: .Version, new: .Releases[0].Version,
          dbx: ((.Plugin // "") == "uefi_dbx" or ((.Name // "") | test("dbx"; "i")))}]' <<<"$j" 2>/dev/null) || fw='[]'
 fi
