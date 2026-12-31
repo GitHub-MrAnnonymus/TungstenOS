@@ -76,8 +76,8 @@ PACKAGES=(
   # Desktop
   plymouth greetd greetd-dms-greeter flatpak
   hyprland uwsm xdg-desktop-portal-hyprland xdg-desktop-portal-gtk dux-shell qtengine
-  dux-qt-runtime  # Dux Shell, Dux Files and the greeter load it since 2.2.0 (packages/dux-qt-runtime)
-  matugen polkit alacritty zsh dux-files dux-search nwg-look adw-gtk-theme kdeconnect papirus-icon-theme
+  dux-qt-runtime  # Dux Shell, Files, Music and the greeter load it (packages/dux-qt-runtime)
+  matugen polkit alacritty zsh dux-files dux-search dux-music nwg-look adw-gtk-theme kdeconnect papirus-icon-theme
   # zsh (/etc/skel/.zshrc): plugins and prompt from the image, not downloaded into homes
   zsh-completions zsh-autosuggestions zsh-syntax-highlighting fzf-tab fzf zoxide atuin oh-my-posh
   ttf-manrope ttf-jetbrains-mono  # UI and monospace fonts (fontconfig: 50-tungsten-fonts.conf)

@@ -95,6 +95,7 @@ run oh-my-posh      scripts/update/git-tag.sh oh-my-posh https://github.com/JanD
 run fzf-tab         scripts/update/git-tag.sh fzf-tab https://github.com/Aloxaf/fzf-tab.git
 run dux-files       scripts/update/git-tag.sh dux-files https://github.com/duxlabs-dev/dux-files.git
 run dux-search      scripts/update/git-tag.sh dux-search https://github.com/duxlabs-dev/dux-search.git
+run dux-music       scripts/update/git-tag.sh dux-music https://github.com/duxlabs-dev/dux-music.git
 run dux-qt-runtime  scripts/update/git-tag.sh dux-qt-runtime https://github.com/duxlabs-dev/dux-qt-runtime.git
 run aquamarine      scripts/update/aquamarine.sh
 run hyprland        scripts/update/hyprland.sh
@@ -114,7 +115,7 @@ changed=$(git diff --name-only "$START" HEAD)
 groups=()
 grep -qE '^kernel/(PKGBUILD|config\.(base|fragment|slim)|patches/|patch-overrides/)' <<<"$changed" && groups+=(kernel)
 grep -qE '^packages/(build-selinux\.sh|refpolicy-user-exec-content\.sh|archlinuxhardened\.asc|selinux-updates/|erofs-utils-selinux/)' <<<"$changed" && groups+=(selinux)
-grep -qE '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|dux-qt-runtime|no_rlimit_as|qtengine|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|aquamarine|hyprland|hyprland-static|oo7|ipkvm-os-services|zstd)/' <<<"$changed" && groups+=(misc)
+grep -qE '^packages/(trivalent|hardened_malloc|greetd-dms-greeter|usbguard-notifier|dux-qt-runtime|no_rlimit_as|qtengine|gvisor|visorbox|oh-my-posh|fzf-tab|dux-files|dux-search|dux-music|aquamarine|hyprland|hyprland-static|oo7|ipkvm-os-services|zstd)/' <<<"$changed" && groups+=(misc)
 echo "groups=${groups[*]}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
 if [ ${#failed[@]} -gt 0 ]; then
