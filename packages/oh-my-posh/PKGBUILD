@@ -2,8 +2,8 @@
 # from the image). Tags and commits are unsigned: pinned by commit.
 
 pkgname=oh-my-posh
-pkgver=33.6.1
-_commit=bbed27adef41d26f588fb5a137e1e533fc7fbb47  # tag v33.6.1
+pkgver=33.7.0
+_commit=9a69cfe9cdfc7077e567715fa6d5551157f3ad06  # tag v33.7.0
 pkgrel=1
 pkgdesc='Prompt theme engine for any shell'
 arch=(x86_64)
