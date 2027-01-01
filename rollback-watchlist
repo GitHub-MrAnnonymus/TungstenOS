@@ -4,8 +4,9 @@
 #
 # Listed: what an attacker can reach on an older version once the user unlocks the disk,
 # from the network, from files and web content, or from a device plugged in. A package
-# missing here only means its fixes do not raise the epoch on their own: the Arch Security
-# Tracker still does when it lists the fix, and rollback-epoch can be raised by hand.
+# missing here only means its new versions do not raise the epoch on their own: a listed
+# security fix still does (scripts/security-fixes.py), and rollback-epoch can be raised by
+# hand.
 
 # Kernel, firmware, microcode
 linux-tungsten

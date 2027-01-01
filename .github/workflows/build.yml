@@ -100,7 +100,7 @@ jobs:
           # Retried: right after a package build, the download CDN can briefly serve
           # files that do not match the new repository database.
           for try in 1 2 3; do
-            pacman -Syu --noconfirm base arch-install-scripts sbsigntools systemd-ukify openssl cryptsetup libcap jq github-cli && break
+            pacman -Syu --noconfirm base arch-install-scripts sbsigntools systemd-ukify openssl cryptsetup libcap jq github-cli python && break
             [ "$try" -lt 3 ] || exit 1
             echo "pacman failed, retrying in 2 minutes ($try)"; sleep 120
           done
@@ -143,6 +143,15 @@ jobs:
           echo "TUNGSTEN_REPO=file://$dir" >> "$GITHUB_ENV"
           pacman -Sy --noconfirm erofs-utils-selinux
 
+      # Which security fixes are known, for scripts/rollback-epoch.sh. Here, so that the build
+      # itself needs no token. Without the data the watchlist alone raises the epoch.
+      - name: Security data
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECURITY_DATA_DIR: /tmp/security-data
+        run: mkdir -p /tmp/security-data && scripts/security-fixes.py --download
+
       - name: Write Secure Boot keys
         env:
           SB_DB_KEY: ${{ secrets.SB_DB_KEY }}
@@ -176,6 +185,7 @@ jobs:
           UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/
           SB_DIR: /tmp/sbsign
           PREVIOUS_IMAGE: /tmp/previous-image
+          SECURITY_DATA_DIR: /tmp/security-data
         run: bash build.sh
 
       - name: Remove signing material
@@ -252,7 +262,7 @@ jobs:
           # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
           # them stable 24 hours after the build unless that happened earlier.
           if [ "$SECURITY_BUILD" = true ]; then
-            printf '%s\n\n' "Security build: Arch fixed advisories for packages in the previous image. auto-promote: security" \
+            printf '%s\n\n' "Security build: fixes were out for packages in the previous image. auto-promote: security" \
               >> release-notes.md
           fi
           mkdir previous

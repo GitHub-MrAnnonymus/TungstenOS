@@ -3,8 +3,8 @@
 #
 # The epoch goes up by one over the previous image's when the new image fixes something:
 #   - a package on the watchlist (rollback-watchlist) has a new upstream version, or
-#   - the Arch Security Tracker lists a fix that the new image has and the previous one
-#     did not.
+#   - the security trackers (security-fixes.py) list a fix that the new image has and the
+#     previous one did not.
 # It is never lower than the number in the rollback-epoch file, which can be raised by hand.
 #
 # Usage: rollback-epoch.sh NEW_PACKAGES [PREVIOUS_IMAGE_DIR]
@@ -19,7 +19,6 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 manual_epoch_file=$repo_root/rollback-epoch
 watchlist_file=$repo_root/rollback-watchlist
-tracker_url=https://security.archlinux.org/issues/all.json
 
 new_packages_file=$1
 previous_dir=${2:-}
@@ -114,37 +113,18 @@ for name in "${!new_packages[@]}"; do
   fi
 done
 
-# 2. Fixes listed in the Arch Security Tracker. If it cannot be reached, the watchlist
-# still counts: the build goes on.
-tracker_file=$(mktemp)
-trap 'rm -f "$tracker_file"' EXIT
-if curl -fsSL --proto '=https' --retry 3 -o "$tracker_file" "$tracker_url"; then
-  while IFS=$'\t' read -r name fixed_version advisory severity; do
-    # The tracker has Arch's names: the image may have the package's SELinux build instead.
-    if [ -n "${new_packages[$name-selinux]:-}" ]; then
-      name=$name-selinux
-    fi
-    old_version=${previous_packages[$name]:-}
-    new_version=${new_packages[$name]:-}
-    if [ -z "$old_version" ] || [ -z "$new_version" ]; then
-      continue
-    fi
-    old_is_vulnerable=false
-    new_is_fixed=false
-    if [ "$(vercmp "$old_version" "$fixed_version")" -lt 0 ]; then
-      old_is_vulnerable=true
-    fi
-    if [ "$(vercmp "$new_version" "$fixed_version")" -ge 0 ]; then
-      new_is_fixed=true
-    fi
-    if $old_is_vulnerable && $new_is_fixed; then
-      reasons+=("$advisory ($severity): $name fixed in $fixed_version")
-    fi
-  done < <(jq -r '.[] | select(.fixed != null and .status != "Not affected")
-                  | .packages[] as $package | [$package, .fixed, .name, .severity] | @tsv' "$tracker_file")
-else
-  echo "rollback epoch: the Arch Security Tracker could not be reached; only the watchlist counts" >&2
+# 2. Fixes listed by the security trackers. Without them the watchlist still counts: the
+# build goes on. Trivalent's Chrome releases are not needed here: it is on the watchlist.
+fixes_file=$(mktemp)
+trap 'rm -f "$fixes_file"' EXIT
+if ! "$repo_root/scripts/security-fixes.py" "$previous_packages_file" "$new_packages_file" > "$fixes_file"; then
+  echo "rollback epoch: the security trackers could not be read; only the watchlist counts" >&2
 fi
+while IFS=$'\t' read -r kind name old_version new_version issues _; do
+  if [ "$kind" = fix ]; then
+    reasons+=("$name $old_version -> $new_version, security fixes: ${issues//,/, }")
+  fi
+done < "$fixes_file"
 
 epoch=$previous_epoch
 if [ ${#reasons[@]} -gt 0 ]; then

@@ -231,7 +231,7 @@ printf 'ID_LIKE=arch\nLOGO=tungstenos\n' >> "$WORKDIR"/usr/lib/os-release
 # Rollback protection epoch (/usr/lib/tungsten/rollback): versions below the floor in the
 # TPM are refused before the disk passphrase. scripts/rollback-epoch.sh raises it over the
 # previous image's (PREVIOUS_IMAGE: its .packages and .epoch, downloaded by build.yml) when
-# a watched package has a new upstream version or Arch lists a fix; the rollback-epoch
+# a watched package has a new upstream version or a security fix is listed; the rollback-epoch
 # file is the lowest it can be. Published as <image>.epoch for the next build.
 pacman --root "$WORKDIR" --dbpath "$WORKDIR"/var/lib/pacman -Q > "$WORKDIR.packages"
 TUNGSTEN_EPOCH=$(bash "$SRC"/scripts/rollback-epoch.sh "$WORKDIR.packages" "${PREVIOUS_IMAGE:-}")
@@ -605,7 +605,7 @@ cp -a "$WORKDIR"/var/lib/pacman/local "$WORKDIR"/var/lib/pacman/sync "$WORKDIR"/
 grep -q '^#DBPath' "$WORKDIR"/etc/pacman.conf
 sed -i 's|^#DBPath.*|DBPath      = /usr/lib/pacman/|' "$WORKDIR"/etc/pacman.conf
 # The image's package versions, published with it: scripts/security-check.sh compares them
-# with the Arch Security Tracker and starts a build when a fix is out.
+# with the next build's and starts one when that has security fixes.
 pacman --root "$WORKDIR" --dbpath "$WORKDIR"/var/lib/pacman -Q > "$OUT/${IMAGE_ID}_${OS_BUILD_TAG}.packages"
 
 # --- Hermetic /usr: everything outside /usr is recreated from /usr on boot ---

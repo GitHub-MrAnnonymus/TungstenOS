@@ -6,7 +6,9 @@ The Arch Security Tracker alone misses nearly all of them (it has had few entrie
 some projects publish on GitHub.
 
 Usage: security-fixes.py OLD_PACKAGES NEW_PACKAGES
-  Package lists with "name version" lines (pacman -Q).
+         Package lists with "name version" lines (pacman -Q).
+       security-fixes.py --download
+         Only fills SECURITY_DATA_DIR, for a later run without GH_TOKEN.
 
 Output, tab-separated, sorted by package:
   fix          PACKAGE  OLD_VERSION  NEW_VERSION  ID,ID,...   (CVE, GHSA or AVG numbers)
@@ -20,7 +22,7 @@ release before them, its fixes can be missing at first. The kernel is left out: 
 many issues. Chromium (trivalent) comes from Chrome's release announcements instead.
 
 GH_TOKEN raises GitHub's limit on requests. SECURITY_DATA_DIR keeps the downloads in a
-folder and uses the ones already there (for tests).
+folder and uses the ones already there.
 """
 import gzip
 import json
@@ -213,6 +215,28 @@ def download(url, file_name):
     return json.loads(content)
 
 
+def download_github(project):
+    return download(GITHUB_URL.format(project), f"gh-{project.replace('/', '__')}.json")
+
+
+def download_all():
+    """Fills SECURITY_DATA_DIR. What fails here is tried again by the run that needs it."""
+    jobs = [
+        lambda: download(ARCH_URL, "arch.json"),
+        lambda: download(ALPINE_URL.format("main"), "main.json"),
+        lambda: download(ALPINE_URL.format("community"), "community.json"),
+        lambda: download(DEBIAN_URL, "debian.json"),
+        lambda: download(CHROME_URL, "chrome.json"),
+    ]
+    for project in GITHUB_PROJECTS.values():
+        jobs.append(lambda project=project: download_github(project))
+    for job in jobs:
+        try:
+            job()
+        except Exception as error:
+            print(f"security-fixes: download: {error!r}", file=sys.stderr)
+
+
 # --- Sources: each adds the fixes it knows to the packages ------------------------------
 
 def read_arch(packages):
@@ -259,7 +283,7 @@ def read_github(packages):
 
     def fetch(project):
         try:
-            return download(GITHUB_URL.format(project), f"gh-{project.replace('/', '__')}.json")
+            return download_github(project)
         except OSError as error:
             errors.append(f"{project}: {error}")
             return []
@@ -327,6 +351,10 @@ def packages_by_other_name(packages):
 
 
 def main():
+    if sys.argv[1:] == ["--download"]:
+        download_all()
+        return
+
     old = read_package_list(sys.argv[1])
     new = read_package_list(sys.argv[2])
     packages = {}
@@ -334,6 +362,9 @@ def main():
         if old[name] != new[name]:
             # The trackers have Arch's names, not those of the SELinux builds.
             packages[name.removesuffix("-selinux")] = Package(name, old[name], new[name])
+
+    if not packages and old.get("trivalent") == new.get("trivalent"):
+        return   # nothing changed: no need to ask the sources
 
     sources = {source: lambda read=read: read(packages) for source, read in SOURCES.items()}
     sources["Chrome"] = lambda: read_chrome(old, new)

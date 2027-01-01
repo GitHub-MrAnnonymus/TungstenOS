@@ -4,7 +4,7 @@
 #
 # Each version carries an epoch (TUNGSTEN_EPOCH in os-release), raised by the build when
 # the image fixes something (scripts/rollback-epoch.sh: a new upstream version of a
-# package on rollback-watchlist, or a fix in the Arch Security Tracker). A version whose epoch is below the floor
+# package on rollback-watchlist, or a listed security fix). A version whose epoch is below the floor
 # is refused before the disk passphrase (boot-warning), so an old, vulnerable TungstenOS
 # that is still signed cannot be put back on the disk to take the passphrase.
 #
