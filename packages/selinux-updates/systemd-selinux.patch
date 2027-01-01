@@ -3,8 +3,8 @@ systemd since 262.2-1. Written by scripts/update/selinux-arch.sh.
 Version: 263-2
 
 diff -ruN original/35-systemd-enqueue-marked.hook merged/35-systemd-enqueue-marked.hook
---- original/35-systemd-enqueue-marked.hook	2027-01-01 10:02:09.000000000 +0000
-+++ merged/35-systemd-enqueue-marked.hook	2027-01-01 10:02:14.679453859 +0000
+--- original/35-systemd-enqueue-marked.hook	2027-01-01 11:22:14.000000000 +0100
++++ merged/35-systemd-enqueue-marked.hook	2027-01-01 11:22:15.536798376 +0100
 @@ -2,6 +2,7 @@
  Type = Path
  Operation = Upgrade
@@ -14,8 +14,8 @@ diff -ruN original/35-systemd-enqueue-marked.hook merged/35-systemd-enqueue-mark
  [Action]
  Description = Enqueuing marked services...
 diff -ruN original/PKGBUILD merged/PKGBUILD
---- original/PKGBUILD	2027-01-01 10:02:09.000000000 +0000
-+++ merged/PKGBUILD	2027-01-01 10:02:14.943868666 +0000
+--- original/PKGBUILD	2027-01-01 11:22:14.000000000 +0100
++++ merged/PKGBUILD	2027-01-01 11:22:15.554372205 +0100
 @@ -24,8 +24,8 @@
  # Upstream versioning is incompatible with pacman's version comparisons, one
  # way or another. We use proper version for pacman here (no dash for rc
@@ -50,7 +50,7 @@ diff -ruN original/PKGBUILD merged/PKGBUILD
              '5a1d78b5170da5abe3d18fdf9f2c3a4d78f15ba7d1ee9ec2708c4c9c2e28973469bc19386f70b3cf32ffafbe4fcc4303e5ebbd6d5187a1df3314ae0965b25e75'
 -            '30a408b5491ea59ec6ff6e773ea587fe12900c9b8169a0e16451d1cc6a452f2424e6ce1ee595448ff009b88fcbadf4cc4ae70a553235bae4a31aa1ec12a0c777'
 -            'f2f9c8de7fc10c84f8ad4b3286c6878d35cf80ac9841a55759db46f40e69b012b2d6a6638fb107a442c6e545558f864af1477f701bc0693dc452772be232b7a7'
-+            '906e099c118a126ee9213ec630a24047bfe4e5c2b321a01755d8554170b0bd4b7042197901d9e02e2773386c00e3075dd3be061b01151dcf8be39454a1e545bf'
++            'dffe6806cdd54aa971c33d5a94f66c1bbbd341cacca127e1fe132762fe1c6e9981cf5fad94e654c9fc81c4858f3cb6e44ba9162f69a595d00dce4624af520ee9'
 +            '10cbec8cebb2bbe7e1901803faebdb3f3d58bf78584501f611a66ae32add927d791270aee1cf11884327e7915f98a786c2e06eace1a2776fac6ccbe0f21a1bf1'
              '299dcc7094ce53474521356647bdd2fb069731c08d14a872a425412fcd72da840727a23664b12d95465bf313e8e8297da31259508d1c62cc2dcea596160e21c5'
              'da7a97d5d3701c70dd5388b0440da39006ee4991ce174777931fea2aa8c90846a622b2b911f02ae4d5fffb92680d9a7e211c308f0f99c04896278e2ee0d9a4dc'
@@ -76,8 +76,8 @@ diff -ruN original/PKGBUILD merged/PKGBUILD
      '8.8.8.8#dns.google'
      '2001:4860:4860::8888#dns.google'
 diff -ruN original/systemd-hook merged/systemd-hook
---- original/systemd-hook	2027-01-01 10:02:09.000000000 +0000
-+++ merged/systemd-hook	2027-01-01 10:02:14.694453748 +0000
+--- original/systemd-hook	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd-hook	2027-01-01 11:22:15.536986794 +0100
 @@ -77,6 +77,14 @@
      ;;
  
@@ -93,27 +93,9 @@ diff -ruN original/systemd-hook merged/systemd-hook
    reload)
      systemd_live
      /usr/bin/systemctl try-reload-or-restart "$@"
-diff -ruN original/systemd-user.pam merged/systemd-user.pam
---- original/systemd-user.pam	2027-01-01 10:02:09.000000000 +0000
-+++ merged/systemd-user.pam	2027-01-01 10:02:14.701453696 +0000
-@@ -2,8 +2,14 @@
- 
- account    include    system-login
- 
-+<<<<<<< archlinuxhardened
- # pam_selinux.so close should be the first session rule
- session    required   pam_selinux.so close
-+=======
-+# https://github.com/systemd/systemd/commit/34e5f14c3496097c4157a5ed8a13ed4c4b1c48a9
-+auth       required   pam_rootok.so
-+
-+>>>>>>> Arch 263-2
- session    required   pam_loginuid.so
- session    optional   pam_keyinit.so       force revoke
- session    include    system-auth
 diff -ruN original/systemd.install merged/systemd.install
---- original/systemd.install	2027-01-01 10:02:09.000000000 +0000
-+++ merged/systemd.install	2027-01-01 10:02:14.708453644 +0000
+--- original/systemd.install	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd.install	2027-01-01 11:22:15.537088041 +0100
 @@ -51,9 +51,7 @@
      systemctl reload 'user@*.service'
  
@@ -125,3 +107,16 @@ diff -ruN original/systemd.install merged/systemd.install
    fi
  
    # show for feature release: 255 -> 256 -> 257 -> ...
+diff -ruN original/systemd-user.pam merged/systemd-user.pam
+--- original/systemd-user.pam	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd-user.pam	2027-01-01 11:22:15.543396606 +0100
+@@ -2,6 +2,9 @@
+ 
+ account    include    system-login
+ 
++# https://github.com/systemd/systemd/commit/34e5f14c3496097c4157a5ed8a13ed4c4b1c48a9
++auth       required   pam_rootok.so
++
+ # pam_selinux.so close should be the first session rule
+ session    required   pam_selinux.so close
+ session    required   pam_loginuid.so
