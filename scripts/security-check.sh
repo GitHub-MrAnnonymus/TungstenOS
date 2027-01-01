@@ -7,8 +7,9 @@
 # Compares the newest image's package list (<image>.packages, published with each build)
 # with what the next build would install ([tungsten] first, then Arch's core and extra);
 # security-fixes.py lists the fixes in between. Fixes the next build cannot pick up yet (a
-# [tungsten] package that lags Arch, such as the -selinux builds) are reported, not built
-# for: a rebuild would change nothing; the nightly updaters bring those.
+# [tungsten] package that lags Arch, such as the -selinux builds) need a new package first:
+# update.yml is started for them at once instead of at night, one time for each version. Its
+# package build starts the image build.
 set -euo pipefail
 REPO=${GITHUB_REPOSITORY:?}
 MIRROR=${ARCH_MIRROR:-https://geo.mirror.pkgbuild.com}
@@ -83,13 +84,41 @@ fi
 list_fixes "$work/arch.fixes" 2>/dev/null > "$work/arch"
 mapfile -t build < "$work/build"
 
-# In Arch, but not in the next build.
-while read -r line; do
-  name=${line%% *}
+# In Arch, but not in the next build: the [tungsten] package needs the update.
+held_back=()
+while read -r name old_version _ arch_version issues; do
   if ! grep -q "^$name " "$work/build"; then
-    echo "not fixable by a rebuild yet: $line"
+    echo "needs a new [tungsten] package: $name $old_version -> $arch_version $issues"
+    held_back+=("$name ${arch_version%:}")
   fi
 done < "$work/arch"
+
+# Starts the updaters for the held back packages, unless a run was already started for the
+# same versions (it may have opened a pull request, or the package is still being built).
+start_update() {
+  local recent_runs package
+  local new_packages=()
+  recent_runs=$(gh run list --repo "$REPO" --workflow update.yml --limit 50 \
+    --json status,displayTitle -q '.[] | "\(.status) \(.displayTitle)"')
+  for package in "${held_back[@]}"; do
+    if ! grep -qF "[$package]" <<< "$recent_runs"; then
+      new_packages+=("[$package]")
+    fi
+  done
+  if [ "${#new_packages[@]}" -eq 0 ]; then
+    echo "The updaters already ran for these versions."
+    return
+  fi
+  if grep -qvE '^completed ' <<< "$recent_runs"; then
+    echo "The updaters are running already."
+    return
+  fi
+  gh workflow run update.yml --repo "$REPO" --ref master -f reason="security: ${new_packages[*]}"
+  echo "Updaters started for: ${new_packages[*]}"
+}
+if [ "${#held_back[@]}" -gt 0 ]; then
+  start_update
+fi
 
 if [ ${#build[@]} -eq 0 ]; then
   echo "No security fix waiting for the packages in $asset."

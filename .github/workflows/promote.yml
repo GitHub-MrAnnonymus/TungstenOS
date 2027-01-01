@@ -3,15 +3,24 @@ name: Promote image to stable
 # Builds are published as pre-releases (the experimental channel). Promoting one marks it
 # as the latest release, which is what stable machines update from
 # (releases/latest/download/).
+#
+# Hold stops the hourly promotion of security builds below, for an image that turned out
+# broken and the ones after it. It ends with Resume, or by promoting an image by hand. Kept
+# as a line in the notes of the "experimental" release.
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: Promote an image, or hold or resume automatic promotion
+        type: choice
+        options: [promote, hold, resume]
+        default: promote
       tag:
         description: Release to promote (e.g. 202611162255); empty = the newest build
         required: false
-  # Hourly: a security build (release notes say "auto-promote: security", set by
-  # build.yml for builds started by scripts/security-check.sh) becomes stable 24 hours
-  # after it was built, unless it or a newer image was promoted before.
+  # Hourly: a security build (release notes say "auto-promote: security", set by build.yml
+  # for images with security fixes that stable lacks) becomes stable 24 hours after it was
+  # built, unless it or a newer image was promoted before, or promotion is on hold.
   schedule:
     - cron: '20 * * * *'
 
@@ -21,9 +30,32 @@ permissions:
 concurrency:
   group: promote
 
+env:
+  HOLD_LINE: "auto-promote: on hold"
+
 jobs:
+  hold:
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'promote'
+    environment: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hold or resume automatic promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          gh release view experimental --json body --jq .body > notes.md
+          grep -vF "$HOLD_LINE" notes.md > new-notes.md || :
+          if [ "$ACTION" = hold ]; then
+            echo "$HOLD_LINE" >> new-notes.md
+          fi
+          gh release edit experimental --notes-file new-notes.md
+          echo "Automatic promotion: $ACTION." >> "$GITHUB_STEP_SUMMARY"
+
   promote:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'promote'
     environment: release
     runs-on: ubuntu-latest
     outputs:
@@ -51,6 +83,13 @@ jobs:
           gh release edit "$TAG" --prerelease=false --latest
           echo "Stable is now $TAG (was ${latest:-none})." >> "$GITHUB_STEP_SUMMARY"
           { echo "tag=$TAG"; echo "previous=$latest"; } >> "$GITHUB_OUTPUT"
+          # A hold ends here.
+          gh release view experimental --json body --jq .body > notes.md
+          if grep -qF "$HOLD_LINE" notes.md; then
+            grep -vF "$HOLD_LINE" notes.md > new-notes.md || :
+            gh release edit experimental --notes-file new-notes.md
+            echo "Automatic promotion is no longer on hold." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   auto:
     if: github.event_name == 'schedule'
@@ -67,6 +106,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # If this cannot be read, stop: a hold must not be missed.
+          experimental_notes=$(gh release view experimental --json body --jq .body)
+          if grep -qF "$HOLD_LINE" <<< "$experimental_notes"; then
+            echo "::warning::Automatic promotion is on hold: run this workflow with resume, or promote an image."
+            exit 0
+          fi
           latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || :)
           [[ $latest =~ ^[0-9]{12}$ ]] || latest=0
           now=$(date -u +%s)
@@ -77,7 +122,8 @@ jobs:
             [ "$tag" -gt "$latest" ] || continue
             built=$(date -u -d "${tag:0:8} ${tag:8:2}:${tag:10:2}" +%s)
             [ $(( now - built )) -ge 86400 ] || continue
-            gh release view "$tag" --json body --jq .body | grep -q 'auto-promote: security' || continue
+            notes=$(gh release view "$tag" --json body --jq .body)
+            grep -q 'auto-promote: security' <<< "$notes" || continue
             pick=$tag
           done
           if [ -z "$pick" ]; then echo "Nothing to promote."; exit 0; fi

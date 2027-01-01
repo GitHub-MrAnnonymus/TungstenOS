@@ -259,10 +259,24 @@ jobs:
         run: |
           set -euo pipefail
           : > release-notes.md
-          # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
-          # them stable 24 hours after the build unless that happened earlier.
-          if [ "$SECURITY_BUILD" = true ]; then
-            printf '%s\n\n' "Security build: fixes were out for packages in the previous image. auto-promote: security" \
+          export SECURITY_DATA_DIR=$PWD/security-data   # one download for both comparisons
+          mkdir -p "$SECURITY_DATA_DIR"
+          # An image with security fixes that stable lacks carries this line, whatever started
+          # the build: promote.yml makes it stable after 24 hours. Builds started for a fix
+          # (scripts/security-check.sh) do in any case, also when the comparison fails.
+          security=$SECURITY_BUILD
+          stable_tag=$(gh release view --json tagName --jq .tagName || :)
+          if [[ $stable_tag =~ ^[0-9]{12}$ ]] &&
+             gh release download "$stable_tag" --dir stable --pattern "tungsten_$stable_tag.packages" &&
+             scripts/security-fixes.py "stable/tungsten_$stable_tag.packages" "out/tungsten_$NEW_TAG.packages" > fixes.tsv; then
+            if awk -F '\t' '$1 == "fix" || ($1 == "chrome" && $6 > 0) { found = 1 } END { exit !found }' fixes.tsv; then
+              security=true
+            fi
+          else
+            echo "::warning::not compared with the stable image"
+          fi
+          if [ "$security" = true ]; then
+            printf '%s\n\n' "Security build: has security fixes that the stable image lacks. auto-promote: security" \
               >> release-notes.md
           fi
           mkdir previous
@@ -273,7 +287,12 @@ jobs:
           old_tag=${old_tag#tungsten_}
           if [ -n "$old_packages" ] &&
              scripts/release-notes.sh "$old_tag" "$old_packages" "$NEW_TAG" "out/tungsten_$NEW_TAG.packages" > changes.md; then
-            cat changes.md >> release-notes.md
+            # GitHub refuses notes above 125000 characters.
+            if [ "$(wc -c < changes.md)" -lt 120000 ]; then
+              cat changes.md >> release-notes.md
+            else
+              echo "::warning::the list of changes is too long for the release notes"
+            fi
           else
             echo "::warning::release notes without the list of changes"
           fi

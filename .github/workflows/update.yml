@@ -1,9 +1,15 @@
 name: Update
+# The reason in the name tells scripts/security-check.sh what was already tried.
+run-name: Update${{ inputs.reason && format(' ({0})', inputs.reason) }}
 
 on:
   schedule:
     - cron: '30 2 * * *'
   workflow_dispatch:
+    inputs:
+      reason:
+        description: Why it runs now (set by the security check)
+        required: false
 
 permissions:
   contents: write
