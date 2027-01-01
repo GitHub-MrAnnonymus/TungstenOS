@@ -1,10 +1,10 @@
 systemd-selinux at Arch's version: archlinuxhardened's package with the changes Arch made to
 systemd since 262.2-1. Written by scripts/update/selinux-arch.sh.
-Version: 263-1
+Version: 263-2
 
 diff -ruN original/35-systemd-enqueue-marked.hook merged/35-systemd-enqueue-marked.hook
---- original/35-systemd-enqueue-marked.hook	2026-12-29 13:18:02.611300992 +0100
-+++ merged/35-systemd-enqueue-marked.hook	2026-12-29 13:18:02.616557889 +0100
+--- original/35-systemd-enqueue-marked.hook	2027-01-01 11:22:14.000000000 +0100
++++ merged/35-systemd-enqueue-marked.hook	2027-01-01 11:22:15.536798376 +0100
 @@ -2,6 +2,7 @@
  Type = Path
  Operation = Upgrade
@@ -14,17 +14,19 @@ diff -ruN original/35-systemd-enqueue-marked.hook merged/35-systemd-enqueue-mark
  [Action]
  Description = Enqueuing marked services...
 diff -ruN original/PKGBUILD merged/PKGBUILD
---- original/PKGBUILD	2026-12-29 13:18:02.611469754 +0100
-+++ merged/PKGBUILD	2026-12-29 13:18:02.639362234 +0100
-@@ -24,7 +24,7 @@
+--- original/PKGBUILD	2027-01-01 11:22:14.000000000 +0100
++++ merged/PKGBUILD	2027-01-01 11:22:15.554372205 +0100
+@@ -24,8 +24,8 @@
  # Upstream versioning is incompatible with pacman's version comparisons, one
  # way or another. We use proper version for pacman here (no dash for rc
  # release!), and change in source array below.
 -pkgver=262.2
+-pkgrel=1
 +pkgver=263
- pkgrel=1
++pkgrel=2
  arch=('x86_64' 'aarch64')
  license=('LGPL-2.1-or-later')
+ url='https://www.github.com/systemd/systemd'
 @@ -37,8 +37,9 @@
               'meson' 'libseccomp' 'pcre2' 'audit' 'kexec-tools' 'libxkbcommon'
               'bash-completion' 'p11-kit' 'systemd' 'libfido2' 'tpm2-tss' 'rsync'
@@ -36,7 +38,7 @@ diff -ruN original/PKGBUILD merged/PKGBUILD
  conflicts=("mkinitcpio<38-1")
  validpgpkeys=('63CDA1E5D3FC22B998D20DD6327F26951A015CC4'  # Lennart Poettering <lennart@poettering.net>
                'A9EA9081724FFAE0484C35A1A81CEA22BC8C7E2E'  # Luca Boccassi <luca.boccassi@gmail.com>
-@@ -68,12 +69,12 @@
+@@ -68,13 +69,13 @@
          '35-systemd-udev-reload.hook'
          '35-systemd-update.hook'
          '36-systemd-modules-load.hook')
@@ -47,10 +49,12 @@ diff -ruN original/PKGBUILD merged/PKGBUILD
              '3194d1f8bff31b88a79657df83632b9224b66ca2cf8fd806a3ef35cf7a43f46c09c57f3dfd02256a99b6514a8f789b7d3bcfd7e17e00e34aa55ff0c6cedb5f01'
              '5a1d78b5170da5abe3d18fdf9f2c3a4d78f15ba7d1ee9ec2708c4c9c2e28973469bc19386f70b3cf32ffafbe4fcc4303e5ebbd6d5187a1df3314ae0965b25e75'
 -            '30a408b5491ea59ec6ff6e773ea587fe12900c9b8169a0e16451d1cc6a452f2424e6ce1ee595448ff009b88fcbadf4cc4ae70a553235bae4a31aa1ec12a0c777'
+-            'f2f9c8de7fc10c84f8ad4b3286c6878d35cf80ac9841a55759db46f40e69b012b2d6a6638fb107a442c6e545558f864af1477f701bc0693dc452772be232b7a7'
 +            'dffe6806cdd54aa971c33d5a94f66c1bbbd341cacca127e1fe132762fe1c6e9981cf5fad94e654c9fc81c4858f3cb6e44ba9162f69a595d00dce4624af520ee9'
-             'f2f9c8de7fc10c84f8ad4b3286c6878d35cf80ac9841a55759db46f40e69b012b2d6a6638fb107a442c6e545558f864af1477f701bc0693dc452772be232b7a7'
++            '10cbec8cebb2bbe7e1901803faebdb3f3d58bf78584501f611a66ae32add927d791270aee1cf11884327e7915f98a786c2e06eace1a2776fac6ccbe0f21a1bf1'
              '299dcc7094ce53474521356647bdd2fb069731c08d14a872a425412fcd72da840727a23664b12d95465bf313e8e8297da31259508d1c62cc2dcea596160e21c5'
              'da7a97d5d3701c70dd5388b0440da39006ee4991ce174777931fea2aa8c90846a622b2b911f02ae4d5fffb92680d9a7e211c308f0f99c04896278e2ee0d9a4dc'
+             '0d6bc3d928cfafe4e4e0bc04dbb95c5d2b078573e4f9e0576e7f53a8fab08a7077202f575d74a3960248c4904b5f7f0661bf17dbe163c524ab51dd30e3cb80f7'
 @@ -83,7 +84,7 @@
              '9426829605bbb9e65002437e02ed54e35c20fdf94706770a3dc1049da634147906d6b98bf7f5e7516c84068396a12c6feaf72f92b51bdf19715e0f64620319de'
              'a436d3f5126c6c0d6b58c6865e7bd38dbfbfb7babe017eeecb5e9d162c21902cbf4e0a68cf3ac2f99815106f9fa003b075bd2b4eb5d16333fa913df6e2f3e32a'
@@ -71,9 +75,41 @@ diff -ruN original/PKGBUILD merged/PKGBUILD
      #  * Google (https://developers.google.com/speed/public-dns/privacy)
      '8.8.8.8#dns.google'
      '2001:4860:4860::8888#dns.google'
+diff -ruN original/systemd-hook merged/systemd-hook
+--- original/systemd-hook	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd-hook	2027-01-01 11:22:15.536986794 +0100
+@@ -77,6 +77,14 @@
+     ;;
+ 
+   # For use by other packages
++  mark-needs-restart)
++    systemd_live
++    for SERVICE in "$@"; do
++      /usr/bin/systemctl set-property "${SERVICE}" Markers=needs-restart
++    done
++    ;;
++
++  # For use by other packages
+   reload)
+     systemd_live
+     /usr/bin/systemctl try-reload-or-restart "$@"
+diff -ruN original/systemd.install merged/systemd.install
+--- original/systemd.install	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd.install	2027-01-01 11:22:15.537088041 +0100
+@@ -51,9 +51,7 @@
+     systemctl reload 'user@*.service'
+ 
+     # mark systemd services for later restart
+-    for UNIT in $(services_needing_restart); do
+-      systemctl set-property --runtime "${UNIT}" Markers=needs-restart
+-    done
++    /usr/share/libalpm/scripts/systemd-hook mark-needs-restart $(services_needing_restart)
+   fi
+ 
+   # show for feature release: 255 -> 256 -> 257 -> ...
 diff -ruN original/systemd-user.pam merged/systemd-user.pam
---- original/systemd-user.pam	2026-12-29 13:18:02.611707534 +0100
-+++ merged/systemd-user.pam	2026-12-29 13:18:02.639235479 +0100
+--- original/systemd-user.pam	2027-01-01 11:22:14.000000000 +0100
++++ merged/systemd-user.pam	2027-01-01 11:22:15.543396606 +0100
 @@ -2,6 +2,9 @@
  
  account    include    system-login
