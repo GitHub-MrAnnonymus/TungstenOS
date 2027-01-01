@@ -220,6 +220,43 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: out, merge-multiple: true }
 
+      # What each of the last builds changed, for Tungsten Guard: this build's changes are added
+      # to the history of the previous one, which the experimental channel still holds here.
+      # Before the manifest is signed, so that it covers the file. A problem only leaves it out.
+      - name: Write the change history
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          export SECURITY_DATA_DIR=$PWD/security-data   # used again by the release notes
+          mkdir -p "$SECURITY_DATA_DIR" before
+          write_history() {
+            gh release download experimental --dir before --pattern '*.packages' --pattern '*.changes' \
+              --pattern SHA256SUMS --pattern SHA256SUMS.gpg || return 1
+            # Only what the previous build signed is signed again.
+            gpgv --keyring "$PWD/keys/tungsten.pgp" before/SHA256SUMS.gpg before/SHA256SUMS || return 1
+            old_packages=$(find before -name 'tungsten_*.packages' | sort | tail -n 1)
+            old_tag=$(basename "$old_packages" .packages)
+            old_tag=${old_tag#tungsten_}
+            history=before/tungsten_$old_tag.changes
+            grep -E "  tungsten_$old_tag\.(packages|changes)\$" before/SHA256SUMS > before/expected || return 1
+            (cd before && sha256sum --check --strict expected) || return 1
+            if ! grep -q '\.changes$' before/expected; then
+              echo "::notice::the previous build has no change history: a new one starts"
+              echo '[]' > "$history"
+            fi
+            gh api --paginate "repos/$GH_REPO/compare/$old_tag...$GITHUB_SHA" \
+              --jq '.commits[].commit.message | split("\n")[0]' > commits.txt || return 1
+            tac commits.txt > newest-first.txt
+            scripts/release-changes.py "$old_tag" "$old_packages" "$NEW_TAG" "out/tungsten_$NEW_TAG.packages" \
+              newest-first.txt "$history" > new.changes || return 1
+            mv new.changes "out/tungsten_$NEW_TAG.changes"
+          }
+          write_history || echo "::warning::no change history for this image"
+
       - name: Sign the release manifest
         shell: bash
         env:

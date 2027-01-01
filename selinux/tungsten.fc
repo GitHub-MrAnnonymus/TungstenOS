@@ -66,6 +66,7 @@ HOME_DIR/\.local/state/visorbox(/.*)?			gen_context(system_u:object_r:container_
 # Update signature verification with Sequoia (gpg/gpg2 wrapper, PATH of the sysupdate services).
 /usr/lib/tungsten/sq(/.*)?				gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/provenance			--	gen_context(system_u:object_r:bin_t)
+/usr/lib/tungsten/release-changes		--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/rollback			--	gen_context(system_u:object_r:bin_t)
 /usr/lib/tungsten/secureboot-authority	--	gen_context(system_u:object_r:bin_t)
 /usr/lib/glycin-loaders(/.*)?				gen_context(system_u:object_r:bin_t)

@@ -50,6 +50,13 @@ if esp=$(bootctl --print-esp-path 2>/dev/null) && [ -d "$esp/EFI/Linux" ]; then
     done | jq -Rsc 'split("\n") | map(select(test("^[0-9]{12}$"))) | unique') || os_set_aside='[]'
 fi
 
+# What the new version changes, and what the running one changed (release-changes).
+os_changes=$(mktemp)
+trap 'rm -f "$os_changes"' EXIT
+/usr/lib/tungsten/release-changes "$os_cur" "$(jq -rn --argjson new "$os_new" --argjson pending "$os_pending" \
+  '$new // $pending // ""')" > "$os_changes"
+jq -e 'type == "object"' "$os_changes" >/dev/null 2>&1 || echo '{"update": null, "running": null}' > "$os_changes"
+
 # Flatpak apps and runtimes with updates (tungsten-flatpak-update.timer installs them), by
 # name. The record of past updates (flatpak-update) comes back from /var after a reboot.
 flatpak_names=$(flatpak remote-ls --system --updates --columns=name 2>/dev/null |
@@ -131,9 +138,10 @@ hardware=$(jq -n --argjson rollback "$rollback" --argjson sbdb "$sbdb" --arg sb 
 /usr/lib/tungsten/persist-watch check || :
 
 tmp=$(mktemp "$DIR/.status.XXXXXX")
-jq -n --argjson os_new "$os_new" --argjson os_pending "$os_pending" --argjson os_installing "$os_installing" --argjson os_set_aside "$os_set_aside" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
+jq -n --slurpfile os_changes "$os_changes" --argjson os_new "$os_new" --argjson os_pending "$os_pending" --argjson os_installing "$os_installing" --argjson os_set_aside "$os_set_aside" --arg os_cur "$os_cur" --arg channel "$channel" --argjson flatpaks "${flatpaks:-0}" --argjson flatpak_names "$flatpak_names" \
    --argjson firmware "$fw" --argjson hardware "$hardware" --arg checked "$(date -Iseconds)" \
-   '{checked: $checked, os: {current: $os_cur, available: $os_new, pending: $os_pending, installing: $os_installing, set_aside: $os_set_aside, channel: $channel}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
+   '{checked: $checked, os: {current: $os_cur, available: $os_new, pending: $os_pending, installing: $os_installing, set_aside: $os_set_aside, channel: $channel,
+      changes: $os_changes[0]}, flatpaks: $flatpaks, flatpak_names: $flatpak_names,
      firmware: $firmware, hardware: $hardware}' > "$tmp"
 chmod 0644 "$tmp"
 mv -f "$tmp" "$OUT"

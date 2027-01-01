@@ -188,6 +188,38 @@ PluginComponent {
         osInstallError = "";
         osInstallProc.running = true;
     }
+    // What the update changes, from the version that runs (guard-check: os.changes, from the
+    // release's signed change history); without an update, what the running version changed.
+    readonly property bool osPending: osAvailable !== "" || osReady !== ""
+    readonly property var osChanges: (osPending ? status?.os?.changes?.update : status?.os?.changes?.running) ?? null
+    property bool notesOpen: false
+    property string notesFixOpen: ""       // the package whose fixes are listed
+    property bool notesPackagesOpen: false
+
+    function packagesText(n) {
+        return n + (n === 1 ? " package" : " packages");
+    }
+
+    function notesSummary(c) {
+        if (c.security.length > 0)
+            return "Security fixes in " + packagesText(c.security.length);
+        const n = c.updated.length + c.added.length + c.removed.length;
+        return n > 0 ? packagesText(n) + " changed" : "";
+    }
+
+    // "3 CVEs", "21 fixes", or the changelog alone for the kernel, whose fixes are not counted.
+    function fixCountText(fix) {
+        if (fix.count === 0)
+            return "Changelog";
+        if (fix.links.length === 0 && fix.ids.every(id => id.startsWith("CVE-")))
+            return fix.count + (fix.count === 1 ? " CVE" : " CVEs");
+        return fix.count + (fix.count === 1 ? " fix" : " fixes");
+    }
+
+    function openLink(url) {
+        if (url.startsWith("https://"))
+            Qt.openUrlExternally(url);
+    }
     readonly property int flatpakCount: status?.flatpaks ?? 0
     readonly property var flatpakNames: status?.flatpak_names ?? []
     // Past automatic updates, newest first (/run/tungsten-guard/flatpak-updates.json, written
@@ -436,7 +468,10 @@ PluginComponent {
         const os = s?.os?.available ?? "";
         if (os && os !== loadState("notifiedOs", "")) {
             saveState("notifiedOs", os);
-            notifyUpdate("TungstenOS update available", "Version " + os + " is ready to install.");
+            const fixed = s?.os?.changes?.update?.security?.length ?? 0;
+            notifyUpdate("TungstenOS update available", fixed > 0
+                         ? "Version " + os + " has security fixes in " + packagesText(fixed) + "."
+                         : "Version " + os + " is ready to install.");
         }
         // Installed in the background by the update timer: once per version.
         const pending = s?.os?.pending ?? "";
@@ -893,12 +928,91 @@ PluginComponent {
                 }
             }
 
+            // A row in the release notes that opens what belongs to it.
+            component NotesRow: Item {
+                id: notesRow
+                property string label
+                property string value
+                property bool open: false
+                signal toggled
+
+                width: parent ? parent.width : 0
+                height: Math.max(notesLabel.implicitHeight, Theme.iconSize) + Theme.spacingS
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: label + " " + value
+                Accessible.onPressAction: toggled()
+                Keys.onReturnPressed: toggled()
+                Keys.onSpacePressed: toggled()
+
+                StyledText {
+                    id: notesLabel
+                    anchors.left: parent.left
+                    anchors.right: notesValue.left
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: notesRow.label
+                    textFormat: Text.PlainText
+                    color: notesRow.activeFocus ? Theme.primary : Theme.onSurface
+                    font.pixelSize: Theme.fontSizeMedium
+                    elide: Text.ElideRight
+                }
+
+                StyledText {
+                    id: notesValue
+                    anchors.right: notesArrow.left
+                    anchors.rightMargin: Theme.spacingXS
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: notesRow.value
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                DIcon {
+                    id: notesArrow
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: notesRow.open ? "expand_less" : "expand_more"
+                    size: Theme.iconSize * 0.75
+                    color: Theme.onSurfaceVariant
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: notesRow.toggled()
+                }
+            }
+
+            component NotesHeading: StyledText {
+                width: parent ? parent.width : 0
+                color: Theme.primary
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
+            }
+
+            component NotesText: StyledText {
+                width: parent ? parent.width : 0
+                textFormat: Text.PlainText
+                color: Theme.onSurface
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.Wrap
+            }
+
+            component NotesLink: DButton {
+                property string url
+                variant: "text"
+                iconName: "open_in_new"
+                onClicked: root.openLink(url)
+            }
+
             Column {
                 width: parent.width
                 spacing: Theme.spacingM
 
                 // --- Hero: overall state ---
                 DCard {
+                    id: heroCard
                     width: parent.width
                     height: heroRow.implicitHeight + pad * 2
                     restRadius: Theme.cornerRadiusL
@@ -925,7 +1039,7 @@ PluginComponent {
                                 color: Theme.onSurface
                                 font.pixelSize: Theme.fontSizeXLarge
                                 font.weight: Font.Medium
-                                wrapMode: Text.WordWrap
+                                elide: Text.ElideRight   // one line: the popout keeps its height
                             }
 
                             StyledText {
@@ -952,6 +1066,7 @@ PluginComponent {
                 }
 
                 DTabBar {
+                    id: tabBar
                     width: parent.width
                     currentIndex: popout.tab
                     model: [
@@ -962,18 +1077,18 @@ PluginComponent {
                     onTabClicked: index => popout.tab = index
                 }
 
-                // The pages lie on top of each other and cross-fade, in an area of one height
-                // for every tab: the tallest page, at most about four and a half rows, and a
-                // longer page scrolls. A height that follows the tab flickers: the shell
-                // animates its frame with a spring while the content jumps.
+                // The pages lie on top of each other and cross-fade, in an area of one fixed
+                // height; a longer page scrolls. The popout takes its height from this content
+                // and the shell animates every change of it with a spring while the content
+                // jumps, which flickers. So nothing here may depend on what a page shows: only
+                // on the theme, and on the room the screen has (the shell's own update popout
+                // has a fixed height too).
                 Item {
                     id: pages
                     width: parent.width
-                    readonly property real rowHeight: updatesPage.children.length > 0 && updatesPage.children[0].height > 0
-                                                      ? updatesPage.children[0].height + updatesPage.spacing : 72
-                    height: Math.min(Math.max(updatesPage.implicitHeight, securityPage.implicitHeight,
-                                              activityPage.implicitHeight + clearRow.height + Theme.spacingS),
-                                     rowHeight * 4.5)
+                    readonly property real room: (popout.parentPopout?.maxBodyHeight ?? 0) - PopoutMetrics.contentPadding * 2
+                                                 - heroCard.height - tabBar.height - Theme.spacingM * 2
+                    height: Math.floor(room > 0 ? Math.min(Theme.iconSize * 18, room) : Theme.iconSize * 18)
 
                     component Page: Flickable {
                         id: page
@@ -1054,6 +1169,218 @@ PluginComponent {
                             visible: false
                             text: "Updating"
                             iconName: "downloading"
+                        }
+                    }
+
+                    // What the update changes, or, without one, what the running version did.
+                    DCard {
+                        id: notesStrip
+                        visible: root.osChanges !== null && root.corruption === null
+                        width: parent.width
+                        height: Theme.iconSize + pad * 2
+                        restRadius: Theme.groupedListInnerRadius
+                        clickable: true
+                        Accessible.name: notesTitle.text + " " + notesCount.text
+                        onClicked: root.notesOpen = !root.notesOpen
+
+                        DIcon {
+                            id: notesIcon
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: (root.osChanges?.security.length ?? 0) > 0 ? "verified_user" : "description"
+                            size: Theme.iconSize
+                            color: (root.osChanges?.security.length ?? 0) > 0 ? Theme.primary : Theme.onSurfaceVariant
+                        }
+
+                        StyledText {
+                            id: notesTitle
+                            anchors.left: notesIcon.right
+                            anchors.leftMargin: Theme.spacingM
+                            anchors.right: notesCount.left
+                            anchors.rightMargin: Theme.spacingS
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.osPending ? "What's new" : "What changed in this version"
+                            color: Theme.onSurface
+                            font.pixelSize: Theme.fontSizeMedium
+                            elide: Text.ElideRight
+                        }
+
+                        StyledText {
+                            id: notesCount
+                            anchors.right: notesExpand.left
+                            anchors.rightMargin: Theme.spacingXS
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.osPending && root.osChanges ? root.notesSummary(root.osChanges) : ""
+                            color: (root.osChanges?.security.length ?? 0) > 0 ? Theme.primary : Theme.onSurfaceVariant
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+
+                        DIcon {
+                            id: notesExpand
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: root.notesOpen ? "expand_less" : "expand_more"
+                            size: Theme.iconSize
+                            color: Theme.onSurfaceVariant
+                        }
+                    }
+
+                    Tile {
+                        visible: root.osPending && root.osChanges === null && root.corruption === null
+                        icon: "description"
+                        tint: Theme.onSurfaceVariant
+                        title: "Release notes not available"
+                        detail: "Installing the update works all the same"
+                    }
+
+                    DCard {
+                        id: notesCard
+                        readonly property var c: root.osChanges
+                        visible: notesStrip.visible && root.notesOpen
+                        width: parent.width
+                        height: notesColumn.implicitHeight + pad * 2
+                        restRadius: Theme.groupedListInnerRadius
+
+                        Column {
+                            id: notesColumn
+                            width: parent.width
+                            spacing: Theme.spacingM
+
+                            NotesText {
+                                color: Theme.onSurfaceVariant
+                                text: !notesCard.c ? ""
+                                    : "Since " + notesCard.c.from + (root.osPending ? ", the version you run" : ", the version you ran before")
+                                      + (notesCard.c.complete ? "" : ". The oldest of these changes are no longer listed")
+                            }
+
+                            Column {
+                                width: parent.width
+                                spacing: Theme.spacingXS
+
+                                NotesHeading {
+                                    text: "Security fixes"
+                                }
+
+                                NotesText {
+                                    visible: text !== ""
+                                    text: !notesCard.c ? ""
+                                        : !notesCard.c.security_complete ? "Possibly incomplete: some security data could not be read for this release."
+                                        : notesCard.c.security.length === 0 ? "None known for the updated packages." : ""
+                                }
+
+                                Repeater {
+                                    model: notesCard.c?.security ?? []
+                                    delegate: Column {
+                                        id: fixItem
+                                        required property var modelData
+                                        readonly property bool open: root.notesFixOpen === modelData.name
+                                        width: parent.width
+
+                                        NotesRow {
+                                            label: fixItem.modelData.name
+                                            value: root.fixCountText(fixItem.modelData)
+                                            open: fixItem.open
+                                            onToggled: root.notesFixOpen = fixItem.open ? "" : fixItem.modelData.name
+                                        }
+
+                                        NotesText {
+                                            color: Theme.onSurfaceVariant
+                                            font.family: Theme.monoFontFamily
+                                            text: (fixItem.modelData.old ?? "new") + " → " + (fixItem.modelData.new ?? "removed")
+                                        }
+
+                                        NotesText {
+                                            visible: fixItem.open && fixItem.modelData.ids.length > 0
+                                            topPadding: Theme.spacingXS
+                                            text: fixItem.modelData.ids.join(", ")
+                                        }
+
+                                        Flow {
+                                            visible: fixItem.open && fixItem.modelData.links.length > 0
+                                            width: parent.width
+
+                                            Repeater {
+                                                model: fixItem.open ? fixItem.modelData.links : []
+                                                delegate: NotesLink {
+                                                    required property var modelData
+                                                    text: modelData.text
+                                                    url: modelData.url
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column {
+                                visible: (notesCard.c?.commits.length ?? 0) > 0
+                                width: parent.width
+                                spacing: Theme.spacingXS
+
+                                NotesHeading {
+                                    text: "TungstenOS"
+                                }
+
+                                Repeater {
+                                    model: notesCard.c?.commits ?? []
+                                    delegate: NotesText {
+                                        required property string modelData
+                                        text: "• " + modelData
+                                    }
+                                }
+                            }
+
+                            Column {
+                                id: packagesColumn
+                                readonly property var all: !notesCard.c ? []
+                                    : notesCard.c.updated.concat(notesCard.c.added, notesCard.c.removed)
+                                width: parent.width
+
+                                NotesHeading {
+                                    text: "Packages"
+                                }
+
+                                NotesText {
+                                    visible: packagesColumn.all.length === 0
+                                    topPadding: Theme.spacingXS
+                                    text: "No package changes."
+                                }
+
+                                NotesRow {
+                                    visible: packagesColumn.all.length > 0
+                                    label: !notesCard.c ? "" : [[notesCard.c.updated.length, "updated"], [notesCard.c.added.length, "added"],
+                                            [notesCard.c.removed.length, "removed"]].filter(x => x[0] > 0).map(x => x.join(" ")).join(", ")
+                                    open: root.notesPackagesOpen
+                                    onToggled: root.notesPackagesOpen = !root.notesPackagesOpen
+                                }
+
+                                Repeater {
+                                    model: root.notesOpen && root.notesPackagesOpen ? packagesColumn.all : []
+                                    delegate: Column {
+                                        id: packageItem
+                                        required property var modelData
+                                        width: parent.width
+                                        bottomPadding: Theme.spacingXS
+
+                                        NotesText {
+                                            text: packageItem.modelData.name
+                                        }
+
+                                        NotesText {
+                                            color: Theme.onSurfaceVariant
+                                            font.family: Theme.monoFontFamily
+                                            text: !packageItem.modelData.old ? "added " + packageItem.modelData.new
+                                                : !packageItem.modelData.new ? "removed " + packageItem.modelData.old
+                                                : packageItem.modelData.old + " → " + packageItem.modelData.new
+                                        }
+                                    }
+                                }
+                            }
+
+                            NotesLink {
+                                text: "Full notes on GitHub"
+                                url: notesCard.c?.url ?? ""
+                            }
                         }
                     }
 

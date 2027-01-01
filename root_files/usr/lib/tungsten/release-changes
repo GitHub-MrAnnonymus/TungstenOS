@@ -1,0 +1,129 @@
+#!/bin/bash
+# What a TungstenOS update changes, for Tungsten Guard (run by guard-check as root).
+#
+# Usage: release-changes RUNNING [NEW]
+#   RUNNING  the version that runs
+#   NEW      the version on offer, or installed and waiting for a restart
+# Prints {"update": ..., "running": ...}: the changes from RUNNING to NEW, and those that
+# RUNNING brought over the version this machine ran before. Each is null when not known.
+#
+# Each release has a history of the last builds (tungsten_<version>.changes, written by
+# scripts/release-changes.py). It is used only if the signed SHA256SUMS lists it: signature and
+# build provenance are checked as for the update itself (/usr/lib/tungsten/sq/gpg).
+set -uo pipefail
+STATE=/var/lib/tungsten/release-changes
+KEYRING=/usr/lib/systemd/import-pubring.pgp
+running=${1:?}
+new=${2:-}
+
+mkdir -p "$STATE"
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+
+log() {
+  echo "release-changes: $*" >&2
+}
+
+# Where updates come from: the channel's transfer file, else the image's (stable).
+update_url() {
+  local file
+  for file in /run/sysupdate.d/20-uki.transfer /usr/lib/sysupdate.d/20-uki.transfer; do
+    if [ -f "$file" ]; then
+      sed -n 's/^Path=\(https:.*\)/\1/p' "$file" | head -n 1
+      return
+    fi
+  done
+}
+
+fetch() {
+  curl -fsSL --proto '=https' --max-time 60 --retry 2 --max-filesize 20000000 -o "$work/$1" "$url$1"
+}
+
+history_has() {
+  jq -e --arg version "$1" 'any(.[]; .version == $version)' "$STATE/history.json" >/dev/null 2>&1
+}
+
+download_history() {
+  local name
+  fetch SHA256SUMS && fetch SHA256SUMS.gpg || return 1
+  mkdir -m 700 "$work/gnupg"
+  if ! /usr/lib/tungsten/sq/gpg --no-options --no-default-keyring --no-auto-key-locate \
+      --no-auto-check-trustdb --batch --trust-model=always --homedir="$work/gnupg" \
+      --keyring="$KEYRING" --verify "$work/SHA256SUMS.gpg" - < "$work/SHA256SUMS" 2>"$work/gpg.log"; then
+    log "the release's signature or provenance does not verify: $(tail -n 1 "$work/gpg.log")"
+    return 1
+  fi
+  name=$(grep -oE '  tungsten_[0-9]{12}\.changes$' "$work/SHA256SUMS" | head -n 1)
+  name=${name#  }
+  if [ -z "$name" ]; then
+    log "this release has no change history"
+    return 1
+  fi
+  fetch "$name" || return 1
+  grep -F "  $name" "$work/SHA256SUMS" > "$work/expected"
+  if ! (cd "$work" && sha256sum --check --strict --status expected); then
+    log "$name does not match the signed SHA256SUMS"
+    return 1
+  fi
+  jq -e 'type == "array"' "$work/$name" >/dev/null || return 1
+  install -m 0644 "$work/$name" "$STATE/history.json.new"
+  mv -f "$STATE/history.json.new" "$STATE/history.json"
+}
+
+url=$(update_url)
+case $url in
+  https://github.com/*)
+    if ! history_has "${new:-$running}"; then
+      download_history || log "no changes known for ${new:-$running}"
+    fi ;;
+esac
+
+# The version that ran before this one: "running previous", renewed when the version changes.
+recorded=
+previous=
+if [ -f "$STATE/running" ]; then
+  read -r recorded previous < "$STATE/running"
+fi
+if [ "$recorded" != "$running" ]; then
+  previous=
+  if [[ $recorded < $running ]]; then
+    previous=$recorded
+  fi
+  echo "$running $previous" > "$STATE/running"
+fi
+
+if [ ! -f "$STATE/history.json" ]; then
+  echo '{"update": null, "running": null}'
+  exit 0
+fi
+jq -c --arg running "$running" --arg new "$new" --arg previous "$previous" \
+  --arg releases "${url%%/releases/*}/releases/tag/" '
+  # Adds up the entries after $from, up to and including $to.
+  def changes($from; $to):
+    (map(select(.version > $from and .version <= $to)) | sort_by(.version)) as $entries
+    | if $from == "" or $to == "" or ($entries | length) == 0 or $entries[-1].version != $to then null
+      else
+        (reduce $entries[].packages[] as $package ({};
+           .[$package.name] = {
+             old: (if has($package.name) then .[$package.name].old else $package.old end),
+             new: $package.new})
+         | with_entries(select(.value.old != .value.new))) as $packages
+        | ($packages | to_entries | sort_by(.key) | map({name: .key} + .value)) as $list
+        | {
+            from: $from, to: $to, url: ($releases + $to),
+            complete: ($entries[0].previous <= $from),
+            security_complete: all($entries[]; .security_complete),
+            security: ([$entries[].security[]] | group_by(.name) | map(
+              .[0].name as $name
+              | select($packages[$name])
+              | {name: $name, old: $packages[$name].old, new: $packages[$name].new,
+                 ids: (map(.ids[]) | unique), links: map(.links[]),
+                 count: ((map(.ids[]) | unique | length) + (map(.fixes) | add))})),
+            updated: ($list | map(select(.old and .new))),
+            added: ($list | map(select(.old | not))),
+            removed: ($list | map(select(.new | not))),
+            commits: ([$entries | reverse | .[].commits[]] | .[:50])
+          }
+      end;
+  {update: changes($running; $new), running: changes($previous; $running)}' "$STATE/history.json" ||
+  echo '{"update": null, "running": null}'
