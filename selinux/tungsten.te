@@ -2635,6 +2635,9 @@ dontaudit user_gkeyringd_t systemd_user_runtime_t:dir search;
 allow systemd_logind_t { chromium_t tungsten_flatpak_t }:dir search;
 allow systemd_logind_t { chromium_t tungsten_flatpak_t }:file { getattr open read };
 dontaudit user_gkeyringd_t self:cap_userns sys_ptrace;
+# Programs started as user services have no session at logind: then the daemon reads the
+# user manager's environment (WAYLAND_DISPLAY) to tell that it can show a graphical prompt.
+allow user_gkeyringd_t user_systemd_t:system status;
 
 ########################################
 # accounts-daemon, upowerd, power-profiles-daemon and fwupd: refpolicy has a domain for
