@@ -6,9 +6,11 @@
 # the signature, with the file it accepted; also usable by hand:
 #   /usr/lib/tungsten/provenance SHA256SUMS
 #
-# The attestation comes from GitHub's API by the file's digest (public, no account), and gh
-# verifies it against Sigstore's trust roots, which it keeps current through TUF in the
-# cache. A digest that verified is remembered there; anything else is checked again next
+# The attestation is published with the release (SHA256SUMS.sigstore.json). Without one for
+# this file, it comes from GitHub's API by the file's digest (public, no account, but only
+# 60 requests an hour for everyone behind the same address). Where it comes from does not
+# matter: gh verifies it against Sigstore's trust roots, which it keeps current through TUF
+# in the cache. A digest that verified is remembered there; anything else is checked again next
 # time. Every run, a remembered digest included, reports to the journal
 # (journalctl -t tungsten-provenance) and to $CACHE/last.
 #
@@ -56,15 +58,31 @@ report() {
 work=$(mktemp -d) || report FAIL "no temporary folder"
 trap 'rm -rf "$work"' EXIT
 
-# Every attestation GitHub has for this digest, one Sigstore bundle per line.
-if ! curl -fsS --max-time 30 --retry 2 -H 'Accept: application/vnd.github+json' \
-    -o "$work/attestations.json" "https://api.github.com/repos/$REPO/attestations/sha256:$digest" 2>"$work/curl.err"; then
-  if grep -q 'error: 404' "$work/curl.err"; then
-    report FAIL "no build provenance for this release: it was not built by the TungstenOS workflow"
+# The attestations for this file go to bundles.jsonl, one Sigstore bundle per line.
+# First from the release, of either channel: only a bundle that names this digest counts.
+for release in latest/download download/experimental; do
+  curl -fsSL --proto '=https' --max-time 30 --retry 2 -o "$work/release.json" \
+    "https://github.com/$REPO/releases/$release/SHA256SUMS.sigstore.json" 2>/dev/null || continue
+  jq -c --arg digest "$digest" \
+    'select(any(.dsseEnvelope.payload | @base64d | fromjson | .subject[]; .digest.sha256 == $digest))' \
+    "$work/release.json" > "$work/bundles.jsonl" 2>/dev/null
+  [ -s "$work/bundles.jsonl" ] && break
+done
+
+# Otherwise from GitHub's API.
+if [ ! -s "$work/bundles.jsonl" ]; then
+  if ! curl -fsS --max-time 30 --retry 2 -H 'Accept: application/vnd.github+json' \
+      -o "$work/attestations.json" "https://api.github.com/repos/$REPO/attestations/sha256:$digest" 2>"$work/curl.err"; then
+    if grep -q 'error: 404' "$work/curl.err"; then
+      report FAIL "no build provenance for this release: it was not built by the TungstenOS workflow"
+    fi
+    if grep -qE 'error: (403|429)' "$work/curl.err"; then
+      report FAIL "could not fetch the build provenance: GitHub's hourly request limit for this network is used up, try again in an hour"
+    fi
+    report FAIL "could not fetch the build provenance: $(tr '\n' ' ' < "$work/curl.err")"
   fi
-  report FAIL "could not fetch the build provenance: $(tr '\n' ' ' < "$work/curl.err")"
+  jq -c '.attestations[]?.bundle | select(. != null)' "$work/attestations.json" > "$work/bundles.jsonl" 2>/dev/null
 fi
-jq -c '.attestations[]?.bundle | select(. != null)' "$work/attestations.json" > "$work/bundles.jsonl" 2>/dev/null
 [ -s "$work/bundles.jsonl" ] || report FAIL "GitHub returned no usable attestation for this release"
 
 mkdir -p "$work/home"

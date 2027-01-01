@@ -239,6 +239,7 @@ jobs:
       # every file it lists (images, UKI, system extensions), tied to this workflow, run and
       # commit. Check one with gh attestation verify <file> --repo <owner>/TungstenOS.
       - name: Attest the release manifest
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: out/SHA256SUMS
@@ -246,6 +247,12 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: out/SHA256SUMS
+      # Published with the release: machines check the provenance before an update, and
+      # GitHub's API, the other source of it, allows few requests without an account.
+      - name: Add the provenance to the release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" out/SHA256SUMS.sigstore.json
 
       # What changed since the previous build, which the experimental channel still holds here.
       # Problems with the notes never stop a release.
@@ -323,10 +330,10 @@ jobs:
             gh release create experimental --prerelease --latest=false --title "Experimental channel" \
               --notes "The newest image build, before it is promoted to stable. Machines use it after run0 tungsten-channel experimental."
           old=$(gh release view experimental --json assets --jq '.assets[].name')
-          # The images first, the signed manifest last: until it is replaced, the old manifest
+          # The images and the provenance first, the signed manifest last: until it is replaced, the old manifest
           # still describes files that are all there; afterwards the new one does.
           mapfile -t images < <(ls | grep -v '^SHA256SUMS')
-          gh release upload experimental --clobber "${images[@]}"
+          gh release upload experimental --clobber "${images[@]}" SHA256SUMS.sigstore.json
           gh release upload experimental --clobber SHA256SUMS SHA256SUMS.gpg
           for a in $old; do
             [ -e "$a" ] || gh release delete-asset experimental "$a" --yes
