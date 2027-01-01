@@ -205,7 +205,7 @@ jobs:
     steps:
       - name: Free disk space
         run: rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/toolcache/*
-      - run: pacman -Syu --noconfirm gnupg github-cli
+      - run: pacman -Syu --noconfirm gnupg github-cli jq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: out, merge-multiple: true }
@@ -237,6 +237,37 @@ jobs:
         with:
           subject-checksums: out/SHA256SUMS
 
+      # What changed since the previous build, which the experimental channel still holds here.
+      # Problems with the notes never stop a release.
+      - name: Write the release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_TAG: ${{ needs.version.outputs.tag }}
+          SECURITY_BUILD: ${{ inputs.security }}
+        run: |
+          set -euo pipefail
+          : > release-notes.md
+          # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
+          # them stable 24 hours after the build unless that happened earlier.
+          if [ "$SECURITY_BUILD" = true ]; then
+            printf '%s\n\n' "Security build: Arch fixed advisories for packages in the previous image. auto-promote: security" \
+              >> release-notes.md
+          fi
+          mkdir previous
+          gh release download experimental --dir previous --pattern '*.packages' ||
+            echo "::warning::no package list of the previous image"
+          old_packages=$(find previous -name 'tungsten_*.packages' | sort | tail -n 1)
+          old_tag=$(basename "$old_packages" .packages)
+          old_tag=${old_tag#tungsten_}
+          if [ -n "$old_packages" ] &&
+             scripts/release-notes.sh "$old_tag" "$old_packages" "$NEW_TAG" "out/tungsten_$NEW_TAG.packages" > changes.md; then
+            cat changes.md >> release-notes.md
+          else
+            echo "::warning::release notes without the list of changes"
+          fi
+
       - name: Publish
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
@@ -246,9 +277,7 @@ jobs:
           # marks it as latest, which stable machines update from.
           prerelease: true
           make_latest: false
-          # Security builds (scripts/security-check.sh) carry this line: promote.yml makes
-          # them stable 24 hours after the build unless that happened earlier.
-          body: "${{ inputs.security && 'Security build: Arch fixed advisories for packages in the previous image. auto-promote: security' || '' }}"
+          body_path: release-notes.md
           files: out/*
 
       # The experimental channel's fixed URL (releases/download/experimental/), which

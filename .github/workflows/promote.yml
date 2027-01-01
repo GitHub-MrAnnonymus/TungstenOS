@@ -26,8 +26,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     environment: release
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.promote.outputs.tag }}
+      previous: ${{ steps.promote.outputs.previous }}
     steps:
       - name: Promote
+        id: promote
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -46,13 +50,18 @@ jobs:
           fi
           gh release edit "$TAG" --prerelease=false --latest
           echo "Stable is now $TAG (was ${latest:-none})." >> "$GITHUB_STEP_SUMMARY"
+          { echo "tag=$TAG"; echo "previous=$latest"; } >> "$GITHUB_OUTPUT"
 
   auto:
     if: github.event_name == 'schedule'
     environment: release
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.promote.outputs.tag }}
+      previous: ${{ steps.promote.outputs.previous }}
     steps:
       - name: Promote security builds after 24 hours
+        id: promote
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -74,3 +83,35 @@ jobs:
           if [ -z "$pick" ]; then echo "Nothing to promote."; exit 0; fi
           gh release edit "$pick" --prerelease=false --latest
           echo "Stable is now $pick (security build, not promoted within 24 hours; was $latest)." >> "$GITHUB_STEP_SUMMARY"
+          { echo "tag=$pick"; echo "previous=$latest"; } >> "$GITHUB_OUTPUT"
+
+  # The build's notes compare it with the build before it. Stable machines come from the
+  # previous stable release, so a promoted image gets notes that compare it with that one.
+  # Its own job: a problem here does not undo the promotion.
+  notes:
+    needs: [promote, auto]
+    if: ${{ !cancelled() && (needs.promote.outputs.tag || needs.auto.outputs.tag) }}
+    runs-on: ubuntu-latest
+    container: archlinux:latest   # release-notes.sh compares versions with pacman's vercmp
+    steps:
+      - run: pacman -Syu --noconfirm github-cli jq
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare with the previous stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.promote.outputs.tag || needs.auto.outputs.tag }}
+          PREVIOUS: ${{ needs.promote.outputs.previous || needs.auto.outputs.previous }}
+        run: |
+          set -euo pipefail
+          if [[ ! $PREVIOUS =~ ^[0-9]{12}$ ]] || [ "$PREVIOUS" = "$TAG" ]; then
+            echo "No earlier stable release to compare with."
+            exit 0
+          fi
+          for tag in "$PREVIOUS" "$TAG"; do
+            gh release download "$tag" --dir lists --pattern "tungsten_$tag.packages"
+          done
+          scripts/release-notes.sh "$PREVIOUS" "lists/tungsten_$PREVIOUS.packages" \
+            "$TAG" "lists/tungsten_$TAG.packages" > release-notes.md
+          gh release edit "$TAG" --notes-file release-notes.md
