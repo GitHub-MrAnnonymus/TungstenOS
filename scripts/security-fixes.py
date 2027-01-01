@@ -10,11 +10,14 @@ Usage: security-fixes.py OLD_PACKAGES NEW_PACKAGES
 
 Output, tab-separated, sorted by package:
   fix          PACKAGE  OLD_VERSION  NEW_VERSION  ID,ID,...   (CVE, GHSA or AVG numbers)
+  chrome       PACKAGE  OLD_VERSION  NEW_VERSION  RELEASE  NUMBER_OF_FIXES  LINK
+               (one line for each stable Chrome release in between, for trivalent)
   unavailable  SOURCE                                         (a source that gave no data)
 
 Limits: the other distributions' fixes are compared by upstream version, and only packages
-they know under the same name, or under one in OTHER_NAMES, are covered. The kernel and
-Chromium (trivalent) are left out: their fixes are too many or listed too late there.
+they know under the same name, or under one in OTHER_NAMES, are covered. When Arch has a
+release before them, its fixes can be missing at first. The kernel is left out: it fixes too
+many issues. Chromium (trivalent) comes from Chrome's release announcements instead.
 
 GH_TOKEN raises GitHub's limit on requests. SECURITY_DATA_DIR keeps the downloads in a
 folder and uses the ones already there (for tests).
@@ -32,6 +35,9 @@ ARCH_URL = "https://security.archlinux.org/issues/all.json"
 ALPINE_URL = "https://secdb.alpinelinux.org/edge/{}.json"
 DEBIAN_URL = "https://security-tracker.debian.org/tracker/data/json"
 GITHUB_URL = "https://api.github.com/repos/{}/security-advisories?per_page=100&sort=published&direction=desc"
+
+CHROME_URL = ("https://chromereleases.googleblog.com/feeds/posts/default/-/Desktop%20Update"
+              "?alt=json&max-results=100")
 
 LEFT_OUT = {"linux-tungsten", "trivalent"}
 
@@ -277,6 +283,32 @@ SOURCES = {
 }
 
 
+def read_chrome(old, new):
+    """Prints the stable Chrome releases after the old Trivalent, up to the new one."""
+    name = "trivalent"
+    if old.get(name) == new.get(name) or name not in old or name not in new:
+        return
+    old_key = version_key(upstream_version(old[name]))
+    new_key = version_key(upstream_version(new[name]))
+    releases = []
+    for post in download(CHROME_URL, "chrome.json")["feed"]["entry"]:
+        # Not the beta, dev, early stable and extended stable announcements.
+        if not post["title"]["$t"].startswith("Stable Channel Update for Desktop"):
+            continue
+        # Without the tags: the changelog links in them name the previous release too.
+        text = re.sub(r"<[^>]+>", " ", post["content"]["$t"])
+        versions = re.findall(r"\b\d{3,}\.0\.\d{4,}\.\d+\b", text)
+        link = next(l["href"] for l in post["link"] if l["rel"] == "alternate")
+        if not versions or not re.fullmatch(r"https?://chromereleases\.googleblog\.com/[\w./-]+", link):
+            continue
+        version = min(versions, key=version_key)   # other systems can have a later number
+        if old_key < version_key(version) <= new_key:
+            count = len(set(re.findall(r"CVE-\d{4}-\d{4,}", text)))
+            releases.append((version, count, link.replace("http://", "https://")))
+    for version, count, link in sorted(releases, key=lambda r: version_key(r[0])):
+        print("chrome", name, old[name], new[name], version, count, link, sep="\t")
+
+
 # --- Main -------------------------------------------------------------------------------
 
 def read_package_list(file):
@@ -303,9 +335,11 @@ def main():
             # The trackers have Arch's names, not those of the SELinux builds.
             packages[name.removesuffix("-selinux")] = Package(name, old[name], new[name])
 
-    for source, read in SOURCES.items():
+    sources = {source: lambda read=read: read(packages) for source, read in SOURCES.items()}
+    sources["Chrome"] = lambda: read_chrome(old, new)
+    for source, read in sources.items():
         try:
-            read(packages)
+            read()
         except Exception as error:   # one broken source must not hide the others
             print(f"security-fixes: {source}: {error!r}", file=sys.stderr)
             print("unavailable", source, sep="\t")

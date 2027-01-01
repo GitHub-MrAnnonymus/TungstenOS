@@ -85,9 +85,16 @@ unavailable=()
 security_ok=true
 "$scripts/security-fixes.py" "$old_packages_file" "$new_packages_file" > "$work/fixes.tsv" ||
   security_ok=false
-while IFS=$'\t' read -r kind name old_version new_version issues; do
+chrome_total=0
+chrome_releases=()
+while IFS=$'\t' read -r kind name old_version new_version issues chrome_fixes chrome_link; do
   if [ "$kind" = unavailable ]; then
     unavailable+=("$name")
+    continue
+  fi
+  if [ "$kind" = chrome ]; then
+    chrome_total=$((chrome_total + chrome_fixes))
+    chrome_releases+=("[$issues]($chrome_link) ($chrome_fixes)")
     continue
   fi
   separators=${issues//[^,]/}
@@ -101,7 +108,7 @@ while IFS=$'\t' read -r kind name old_version new_version issues; do
   fi
 done < "$work/fixes.tsv"
 
-# The kernel and Chromium fix too many issues to list here: their own notes have them.
+# The kernel and Chromium fix too many issues to list here: link their own notes.
 name=linux-tungsten
 if [ -n "${old[$name]:-}" ] && [ -n "${new[$name]:-}" ]; then
   kernel=${new[$name]%-*}
@@ -112,8 +119,13 @@ if [ -n "${old[$name]:-}" ] && [ -n "${new[$name]:-}" ]; then
 fi
 name=trivalent
 if [ -n "${old[$name]:-}" ] && [ -n "${new[$name]:-}" ] && [ "${old[$name]%-*}" != "${new[$name]%-*}" ]; then
-  echo "- **$name** ${old[$name]} → ${new[$name]}: see the [Chrome release notes](https://chromereleases.googleblog.com/search/label/Stable%20updates)" \
-    >> "$work/security"
+  if [ "${#chrome_releases[@]}" -gt 0 ]; then
+    links=$(printf '%s, ' "${chrome_releases[@]}")
+    notes="$chrome_total fixes, in Chrome ${links%, }"
+  else
+    notes="see the [Chrome release notes](https://chromereleases.googleblog.com/search/label/Stable%20updates)"
+  fi
+  echo "- **$name** ${old[$name]} → ${new[$name]}: $notes" >> "$work/security"
 fi
 
 echo "Changes since [$old_tag](https://github.com/$repo/releases/tag/$old_tag)."
@@ -133,7 +145,7 @@ elif [ "${#unavailable[@]}" -gt 0 ]; then
   echo "Possibly incomplete: no data from ${unavailable[*]} for this release."
 fi
 echo
-echo "From the security data of Arch, Alpine and Debian and the projects' advisories on GitHub."
+echo "From the security data of Arch, Alpine and Debian, the projects' advisories on GitHub and Chrome's announcements."
 echo
 echo "### Packages"
 if [ ! -s "$work/updated" ] && [ ! -s "$work/added" ] && [ ! -s "$work/removed" ]; then
