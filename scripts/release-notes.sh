@@ -6,7 +6,7 @@
 # Usage: release-notes.sh OLD_TAG OLD_PACKAGES NEW_TAG NEW_PACKAGES
 #   *_PACKAGES   the images' package lists ("name version" lines, published as .packages)
 #
-# TRACKER_FILE can name a local copy of the Arch Security Tracker's issue list.
+# The security fixes come from security-fixes.py, which also explains its environment.
 set -euo pipefail
 
 old_tag=$1
@@ -14,7 +14,7 @@ old_packages_file=$2
 new_tag=$3
 new_packages_file=$4
 repo=${GITHUB_REPOSITORY:?}
-tracker_url=https://security.archlinux.org/issues/all.json
+scripts=$(cd "$(dirname "$0")" && pwd)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -64,46 +64,76 @@ while read -r name; do
   fi
 done < <(printf '%s\n' "${!old[@]}" "${!new[@]}" | LC_ALL=C sort -u)
 
-# Security fixes: advisories whose fixed version the new image has and the old one did not.
-tracker_ok=true
-if [ -n "${TRACKER_FILE:-}" ]; then
-  cp "$TRACKER_FILE" "$work/tracker.json"
-elif ! curl -fsSL --proto '=https' --retry 3 "$tracker_url" -o "$work/tracker.json"; then
-  tracker_ok=false
+# Prints issue numbers (CVE-1,CVE-2) as links.
+link_issues() {
+  local links=()
+  local issue
+  for issue in ${1//,/ }; do
+    case $issue in
+      CVE-*) links+=("[$issue](https://www.cve.org/CVERecord?id=$issue)") ;;
+      AVG-*) links+=("[$issue](https://security.archlinux.org/$issue)") ;;
+      *) links+=("$issue") ;;   # GHSA: only on the project's own page
+    esac
+  done
+  local text
+  text=$(printf '%s, ' "${links[@]}")
+  echo "${text%, }"
+}
+
+# Security fixes that the new image has and the old one did not. Long lists are collapsed.
+unavailable=()
+security_ok=true
+"$scripts/security-fixes.py" "$old_packages_file" "$new_packages_file" > "$work/fixes.tsv" ||
+  security_ok=false
+while IFS=$'\t' read -r kind name old_version new_version issues; do
+  if [ "$kind" = unavailable ]; then
+    unavailable+=("$name")
+    continue
+  fi
+  separators=${issues//[^,]/}
+  count=$((${#separators} + 1))
+  change="**$name** $old_version → $new_version"
+  if [ "$count" -le 5 ]; then
+    echo "- $change: $(link_issues "$issues")" >> "$work/security"
+  else
+    echo "- $change: <details><summary>$count fixes</summary>$(link_issues "$issues" | sed -E 's/\[([^]]*)\]\(([^)]*)\)/<a href="\2">\1<\/a>/g')</details>" \
+      >> "$work/security"
+  fi
+done < "$work/fixes.tsv"
+
+# The kernel and Chromium fix too many issues to list here: their own notes have them.
+name=linux-tungsten
+if [ -n "${old[$name]:-}" ] && [ -n "${new[$name]:-}" ]; then
+  kernel=${new[$name]%-*}
+  if [ "${old[$name]%-*}" != "$kernel" ]; then
+    echo "- **$name** ${old[$name]} → ${new[$name]}: see the [kernel changelog](https://cdn.kernel.org/pub/linux/kernel/v${kernel%%.*}.x/ChangeLog-$kernel)" \
+      >> "$work/security"
+  fi
 fi
-if [ "$tracker_ok" = true ]; then
-  jq -r '.[] | select(.fixed != null and .status != "Not affected")
-         | .packages[] as $package
-         | [$package, .fixed, .name, .severity, (.issues | join(", "))] | @tsv' \
-    "$work/tracker.json" > "$work/fixes.tsv" || tracker_ok=false
-fi
-if [ "$tracker_ok" = true ]; then
-  while IFS=$'\t' read -r name fixed advisory severity issues; do
-    # The tracker has Arch's names: the image may have the package's SELinux build instead.
-    if [ -n "${new[$name-selinux]:-}" ]; then
-      name=$name-selinux
-    fi
-    if [ -z "${old[$name]:-}" ] || [ -z "${new[$name]:-}" ]; then
-      continue
-    fi
-    if [ "$(vercmp "${old[$name]}" "$fixed")" -lt 0 ] && [ "$(vercmp "${new[$name]}" "$fixed")" -ge 0 ]; then
-      echo "- **$name** ${old[$name]} → ${new[$name]} ($severity): [$advisory](https://security.archlinux.org/$advisory), $issues" \
-        >> "$work/security"
-    fi
-  done < "$work/fixes.tsv"
+name=trivalent
+if [ -n "${old[$name]:-}" ] && [ -n "${new[$name]:-}" ] && [ "${old[$name]%-*}" != "${new[$name]%-*}" ]; then
+  echo "- **$name** ${old[$name]} → ${new[$name]}: see the [Chrome release notes](https://chromereleases.googleblog.com/search/label/Stable%20updates)" \
+    >> "$work/security"
 fi
 
 echo "Changes since [$old_tag](https://github.com/$repo/releases/tag/$old_tag)."
 echo
 echo "### Security fixes"
 echo
-if [ "$tracker_ok" = false ]; then
-  echo "The Arch Security Tracker could not be read for this release."
-elif [ -s "$work/security" ]; then
+if [ -s "$work/security" ]; then
   LC_ALL=C sort "$work/security"
-else
-  echo "None listed by the [Arch Security Tracker](https://security.archlinux.org) for the updated packages."
+elif [ "$security_ok" = true ]; then
+  echo "None known for the updated packages."
 fi
+if [ "$security_ok" = false ]; then
+  echo
+  echo "The security trackers could not be read for this release."
+elif [ "${#unavailable[@]}" -gt 0 ]; then
+  echo
+  echo "Possibly incomplete: no data from ${unavailable[*]} for this release."
+fi
+echo
+echo "From the security data of Arch, Alpine and Debian and the projects' advisories on GitHub."
 echo
 echo "### Packages"
 if [ ! -s "$work/updated" ] && [ ! -s "$work/added" ] && [ ! -s "$work/removed" ]; then

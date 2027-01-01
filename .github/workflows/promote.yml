@@ -94,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest   # release-notes.sh compares versions with pacman's vercmp
     steps:
-      - run: pacman -Syu --noconfirm github-cli jq
+      - run: pacman -Syu --noconfirm github-cli python
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compare with the previous stable release
         shell: bash
