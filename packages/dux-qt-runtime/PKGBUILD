@@ -20,9 +20,9 @@
 : "${TUNGSTEN_CFI=trap}"
 
 pkgname=dux-qt-runtime
-pkgver=0.4.93
-_commit=46e7e9d27ab3d12aef480b71084545b0ed2d98d2  # tag v0.4.93
-pkgrel=2
+pkgver=0.4.94
+_commit=54377e8a5b40970fe1b5bb8c2239733743a8e31e  # tag v0.4.94
+pkgrel=1
 _qtver=6.12
 pkgdesc='Dux Labs Quickshell runtime as a shared library (Dux Shell, Dux Files, the greeter)'
 arch=(x86_64)
