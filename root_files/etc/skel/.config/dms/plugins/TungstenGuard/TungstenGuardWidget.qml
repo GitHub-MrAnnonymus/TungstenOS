@@ -192,19 +192,11 @@ PluginComponent {
     // release's signed change history); without an update, what the running version changed.
     readonly property bool osPending: osAvailable !== "" || osReady !== ""
     readonly property var osChanges: (osPending ? status?.os?.changes?.update : status?.os?.changes?.running) ?? null
-    property bool notesOpen: false
     property string notesFixOpen: ""       // the package whose fixes are listed
-    property bool notesPackagesOpen: false
+    property bool notesAllPackages: false  // a long package list in full
 
     function packagesText(n) {
         return n + (n === 1 ? " package" : " packages");
-    }
-
-    function notesSummary(c) {
-        if (c.security.length > 0)
-            return "Security fixes in " + packagesText(c.security.length);
-        const n = c.updated.length + c.added.length + c.removed.length;
-        return n > 0 ? packagesText(n) + " changed" : "";
     }
 
     // "3 CVEs", "21 fixes", or the changelog alone for the kernel, whose fixes are not counted.
@@ -284,11 +276,13 @@ PluginComponent {
         return Math.round(s / 86400) + " d ago";
     }
 
-    readonly property string flatpakLastText: {
-        const run = flatpakHistory.find(r => (r.apps ?? []).length > 0);
-        if (!run)
-            return "";
-        return "Last updated: " + namesText(run.apps.map(a => a.name), 3) + " · " + agoText(run.time);
+    // The last app updates, newest first: [{name, from, to, time}].
+    readonly property var flatpakRecent: {
+        const out = [];
+        for (const run of flatpakHistory)
+            for (const a of (run.apps ?? []))
+                out.push({name: a.name, from: a.from ?? "", to: a.to ?? "", time: run.time});
+        return out.slice(0, 20);
     }
 
     function onFlatpakHistory(text) {
@@ -831,6 +825,11 @@ PluginComponent {
             id: popout
             headerText: ""
             property int tab: 0
+            // What the card on the Updates page shows: system, apps, firmware, channel or defaults.
+            property string section: "system"
+            readonly property string shown: section === "defaults" && root.skelChanges.length === 0 ? "system" : section
+            readonly property bool experimental: root.status?.os?.channel === "experimental"
+            readonly property bool appsPending: root.flatpakCount > 0 || root.flatpakUpdating
             Component.onCompleted: root.popoutVisible = visible
             onVisibleChanged: root.popoutVisible = visible
             Component.onDestruction: root.popoutVisible = false
@@ -844,6 +843,7 @@ PluginComponent {
                 property color tint: Theme.onSurface
                 property bool first: false
                 property bool last: false
+                property bool flat: false   // a row inside a card: no card of its own
                 // A warning the user can dismiss (warnKey) or restore once dismissed.
                 property string warnKey: ""
                 property bool warning: false
@@ -860,6 +860,9 @@ PluginComponent {
 
                 width: parent ? parent.width : 0
                 height: Math.max(tileRow.implicitHeight, Theme.iconSize) + pad * 2
+                pad: flat ? 0 : Theme.spacingM
+                color: flat ? "transparent" : surfaceColor
+                border.width: flat ? 0 : Theme.layerOutlineWidth
                 restRadius: Theme.groupedListInnerRadius
                 topLeftRadius: startR
                 topRightRadius: startR
@@ -1006,6 +1009,147 @@ PluginComponent {
                 onClicked: root.openLink(url)
             }
 
+            // A package or app and its versions: on one line, or below each other if too long.
+            component VersionRow: Item {
+                id: versionRow
+                property string label
+                property string value
+                readonly property bool oneLine: versionLabel.implicitWidth + versionValue.implicitWidth + Theme.spacingM <= width
+
+                width: parent ? parent.width : 0
+                height: oneLine ? Math.max(versionLabel.height, versionValue.height)
+                                : versionLabel.height + versionValue.height
+
+                StyledText {
+                    id: versionLabel
+                    width: Math.min(implicitWidth, parent.width)
+                    text: versionRow.label
+                    textFormat: Text.PlainText
+                    color: Theme.onSurface
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                }
+
+                StyledText {
+                    id: versionValue
+                    anchors.right: parent.right
+                    y: versionRow.oneLine ? 0 : versionLabel.height
+                    width: Math.min(implicitWidth, parent.width)
+                    text: versionRow.value
+                    textFormat: Text.PlainText
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+
+            // The content of the Updates card for one section.
+            component SectionPane: Flickable {
+                id: pane
+                property string section
+                anchors.fill: parent
+                visible: popout.shown === section
+                contentWidth: width
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: DScrollbar {
+                    z: 2
+                    targetFlickable: pane
+                }
+            }
+
+            // Shown in the middle of the Updates card when a section has nothing to list.
+            component EmptyNote: Column {
+                id: emptyNote
+                property string icon
+                property string text
+                anchors.centerIn: parent
+                width: parent ? parent.width : 0
+                spacing: Theme.spacingS
+
+                DIcon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    name: emptyNote.icon
+                    size: Theme.iconSize * 1.5
+                    color: Theme.onSurfaceVariant
+                }
+
+                StyledText {
+                    width: parent.width
+                    text: emptyNote.text
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Theme.fontSizeSmall
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            // Back to TungstenOS and its release notes.
+            component CloseSection: DIconButton {
+                iconName: "close"
+                tooltipText: "Back to TungstenOS"
+                onClicked: popout.section = "system"
+            }
+
+            // One of the tiles below the Updates card: shows its section in the card.
+            component SectionTile: DCard {
+                id: sectionTile
+                property string section
+                property string icon
+                property string label
+                property string summary
+                property color tint: Theme.onSurfaceVariant
+                readonly property bool selected: popout.shown === section
+                readonly property color textColor: selected ? Theme.onSecondaryContainer : Theme.onSurface
+
+                width: parent ? (parent.width - Theme.spacingS * 2) / 3 : 0
+                height: sectionColumn.implicitHeight + pad * 2
+                restRadius: Theme.cornerRadiusL
+                color: selected ? Theme.secondaryContainer : surfaceColor
+                clickable: true
+                Accessible.name: label + ": " + summary
+                onClicked: popout.section = selected ? "system" : section
+
+                Column {
+                    id: sectionColumn
+                    width: parent.width
+                    spacing: 2
+
+                    Row {
+                        width: parent.width
+                        spacing: Theme.spacingXS
+
+                        DIcon {
+                            name: sectionTile.icon
+                            size: Theme.iconSize * 0.75
+                            color: sectionTile.selected ? sectionTile.textColor : sectionTile.tint
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        StyledText {
+                            width: parent.width - Theme.iconSize * 0.75 - Theme.spacingXS
+                            text: sectionTile.label
+                            color: sectionTile.textColor
+                            font.pixelSize: Theme.fontSizeMedium
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    StyledText {
+                        width: parent.width
+                        text: sectionTile.summary
+                        color: sectionTile.selected ? sectionTile.textColor : Theme.onSurfaceVariant
+                        font.pixelSize: Theme.fontSizeSmall
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                    }
+                }
+            }
+
             Column {
                 width: parent.width
                 spacing: Theme.spacingM
@@ -1109,462 +1253,689 @@ PluginComponent {
                     }
 
                 // --- Updates ---
+                // What needs the user on top, one card that takes the remaining height, and a
+                // strip with the rest below it. The card shows TungstenOS and its release
+                // notes, or the part chosen in the strip; its content scrolls inside it.
                 Page {
                     index: 0
-                    contentHeight: updatesPage.implicitHeight
-                Column {
+                    contentHeight: updatesPage.height
+
+                Item {
                     id: updatesPage
                     width: parent.width
-                    spacing: 2
+                    // On a low screen the card keeps a usable height and the page scrolls.
+                    height: Math.max(pages.height, alerts.height + Theme.iconSize * 9 + sectionStrip.height + Theme.spacingS * 2)
 
-                    Tile {
-                        visible: root.corruption !== null
-                        first: true
-                        icon: "report"
-                        tint: Theme.error
-                        title: "/usr is corrupted"
-                        detail: root.corruptionText()
-
-                        DButton {
-                            text: root.corruptionReboot ? "Restart now" : "Shut down now"
-                            iconName: root.corruptionReboot ? "restart_alt" : "power_settings_new"
-                            onClicked: Quickshell.execDetached(["systemctl", root.corruptionReboot ? "reboot" : "poweroff"])
-                        }
-                    }
-
-                    Tile {
-                        first: root.corruption === null
-                        detailMinLines: 1
-                        singleLineTitle: true
-                        icon: root.osReady ? "restart_alt" : root.osAvailable || root.osBackground ? "system_update" : "check_circle"
-                        tint: root.osReady || root.osAvailable || root.osBackground ? Theme.primary : Theme.onSurfaceVariant
-                        title: root.osReady ? "TungstenOS " + root.osReady + " installed"
-                             : root.osAvailable ? "TungstenOS " + root.osAvailable
-                             : root.osBackground ? "TungstenOS update" : "TungstenOS is up to date"
-                        detail: root.osBackground ? "Installing in the background · active after a reboot"
-                              : root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
-                                                   : root.osPhase === 1 ? "Downloading " + root.osProgress + " %"
-                                                   : "Preparing") + " · active after a reboot"
-                              : root.osReady ? "Restart to use it · running " + (root.status?.os?.current || "unknown")
-                              : root.osInstallError ? "Update failed: " + root.osInstallError
-                              : "Installed: " + (root.status?.os?.current || "unknown")
-                                + (root.osAvailable ? " · active after a reboot" : "")
-
-                        // One button for every state, as wide as its widest label, and only
-                        // hidden (not removed) when there is nothing to do: the tile keeps its
-                        // size from "update found" through installing to "restart".
-                        DButton {
-                            readonly property bool active: root.osReady !== "" || root.osAvailable !== "" || root.osBackground
-                            width: Math.max(implicitWidth, osButtonWidest.implicitWidth)
-                            opacity: active ? 1 : 0
-                            enabled: active && !root.osInstalling && !root.osBackground
-                            text: root.osReady ? "Restart" : root.osInstalling || root.osBackground ? "Updating"
-                                : root.osInstallError ? "Retry" : "Install"
-                            iconName: root.osReady ? "restart_alt" : root.osInstalling || root.osBackground ? "downloading" : "download"
-                            onClicked: root.osReady ? Quickshell.execDetached(["systemctl", "reboot"]) : root.installOs()
-                        }
-
-                        DButton {
-                            id: osButtonWidest   // measures only; a Row skips invisible items
-                            visible: false
-                            text: "Updating"
-                            iconName: "downloading"
-                        }
-                    }
-
-                    // What the update changes, or, without one, what the running version did.
-                    DCard {
-                        id: notesStrip
-                        visible: root.osChanges !== null && root.corruption === null
+                    Column {
+                        id: alerts
                         width: parent.width
-                        height: Theme.iconSize + pad * 2
-                        restRadius: Theme.groupedListInnerRadius
-                        clickable: true
-                        Accessible.name: notesTitle.text + " " + notesCount.text
-                        onClicked: root.notesOpen = !root.notesOpen
+                        spacing: Theme.spacingS
 
-                        DIcon {
-                            id: notesIcon
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: (root.osChanges?.security.length ?? 0) > 0 ? "verified_user" : "description"
-                            size: Theme.iconSize
-                            color: (root.osChanges?.security.length ?? 0) > 0 ? Theme.primary : Theme.onSurfaceVariant
+                        Tile {
+                            first: true
+                            last: true
+                            visible: root.corruption !== null
+                            icon: "report"
+                            tint: Theme.error
+                            title: "/usr is corrupted"
+                            detail: root.corruptionText()
+
+                            DButton {
+                                text: root.corruptionReboot ? "Restart now" : "Shut down now"
+                                iconName: root.corruptionReboot ? "restart_alt" : "power_settings_new"
+                                onClicked: Quickshell.execDetached(["systemctl", root.corruptionReboot ? "reboot" : "poweroff"])
+                            }
                         }
 
-                        StyledText {
-                            id: notesTitle
-                            anchors.left: notesIcon.right
-                            anchors.leftMargin: Theme.spacingM
-                            anchors.right: notesCount.left
-                            anchors.rightMargin: Theme.spacingS
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.osPending ? "What's new" : "What changed in this version"
-                            color: Theme.onSurface
-                            font.pixelSize: Theme.fontSizeMedium
-                            elide: Text.ElideRight
+                        Tile {
+                            first: true
+                            last: true
+                            visible: root.osSetAside.length > 0 && root.corruption === null
+                            icon: "report"
+                            tint: Theme.warning
+                            title: "TungstenOS " + root.osSetAside.join(", ") + " set aside"
+                            detail: "It failed to start or its system files are damaged, so this computer starts the other version and has no fallback. The next update replaces it."
                         }
 
-                        StyledText {
-                            id: notesCount
-                            anchors.right: notesExpand.left
-                            anchors.rightMargin: Theme.spacingXS
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.osPending && root.osChanges ? root.notesSummary(root.osChanges) : ""
-                            color: (root.osChanges?.security.length ?? 0) > 0 ? Theme.primary : Theme.onSurfaceVariant
-                            font.pixelSize: Theme.fontSizeSmall
+                        // App permissions: updates held back for them, else those gained.
+                        Tile {
+                            readonly property bool held: root.flatpakHeld.length > 0
+                            readonly property var apps: held ? root.flatpakHeld : root.flatpakPermShown
+                            first: true
+                            last: true
+                            visible: apps.length > 0 && root.corruption === null && popout.shown !== "apps"
+                            singleLineTitle: true
+                            detailMinLines: 1
+                            icon: held ? "front_hand" : "shield"
+                            tint: Theme.warning
+                            title: (apps.length === 1 ? apps[0].name : apps.length + " apps")
+                                   + (!held ? " gained permissions" : apps.length === 1 ? " wants new permissions" : " want new permissions")
+                            detail: apps.length === 1 ? (apps[0].added ?? []).join(", ")
+                                                      : root.namesText(apps.map(a => a.name), 3)
+
+                            DButton {
+                                variant: "tonal"
+                                text: "Review"
+                                onClicked: popout.section = "apps"
+                            }
                         }
 
-                        DIcon {
-                            id: notesExpand
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: root.notesOpen ? "expand_less" : "expand_more"
-                            size: Theme.iconSize
-                            color: Theme.onSurfaceVariant
-                        }
-                    }
+                        Tile {
+                            first: true
+                            last: true
+                            visible: root.skelChanges.length > 0 && root.corruption === null && popout.shown !== "defaults"
+                            singleLineTitle: true
+                            detailMinLines: 1
+                            icon: "tune"
+                            tint: Theme.primary
+                            title: "New desktop defaults"
+                            detail: root.skelChanges.length + (root.skelChanges.length === 1 ? " file" : " files") + " changed by an update"
 
-                    Tile {
-                        visible: root.osPending && root.osChanges === null && root.corruption === null
-                        icon: "description"
-                        tint: Theme.onSurfaceVariant
-                        title: "Release notes not available"
-                        detail: "Installing the update works all the same"
+                            DButton {
+                                variant: "tonal"
+                                text: "Review"
+                                onClicked: popout.section = "defaults"
+                            }
+                        }
                     }
 
                     DCard {
-                        id: notesCard
-                        readonly property var c: root.osChanges
-                        visible: notesStrip.visible && root.notesOpen
-                        width: parent.width
-                        height: notesColumn.implicitHeight + pad * 2
-                        restRadius: Theme.groupedListInnerRadius
+                        id: stage
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: alerts.bottom
+                        anchors.topMargin: alerts.height > 0 ? Theme.spacingS : 0
+                        anchors.bottom: sectionStrip.top
+                        anchors.bottomMargin: Theme.spacingS
+                        restRadius: Theme.cornerRadiusL
 
                         Column {
-                            id: notesColumn
+                            id: stageHead
                             width: parent.width
-                            spacing: Theme.spacingM
 
-                            NotesText {
-                                color: Theme.onSurfaceVariant
-                                text: !notesCard.c ? ""
-                                    : "Since " + notesCard.c.from + (root.osPending ? ", the version you run" : ", the version you ran before")
-                                      + (notesCard.c.complete ? "" : ". The oldest of these changes are no longer listed")
+                            Tile {
+                                flat: true
+                                visible: popout.shown === "system"
+                                detailMinLines: 1
+                                singleLineTitle: true
+                                icon: root.osReady ? "restart_alt" : root.osAvailable || root.osBackground ? "system_update" : "check_circle"
+                                tint: root.osReady || root.osAvailable || root.osBackground ? Theme.primary : Theme.onSurfaceVariant
+                                title: root.osReady ? "TungstenOS " + root.osReady + " installed"
+                                     : root.osAvailable ? "TungstenOS " + root.osAvailable
+                                     : root.osBackground ? "TungstenOS update" : "TungstenOS is up to date"
+                                detail: root.osBackground ? "Installing in the background"
+                                      : root.osInstalling ? (root.osPhase === 2 ? "Installing " + root.osProgress + " %"
+                                                           : root.osPhase === 1 ? "Downloading " + root.osProgress + " %"
+                                                           : "Preparing")
+                                      : root.osReady ? "Restart to use it"
+                                      : root.osInstallError ? "Update failed: " + root.osInstallError
+                                      : root.osAvailable ? "Active after a restart"
+                                      : "Version " + (root.status?.os?.current || "unknown")
+
+                                // One button for every state, as wide as its widest label, and only
+                                // hidden (not removed) when there is nothing to do: the card keeps its
+                                // layout from "update found" through installing to "restart".
+                                DButton {
+                                    readonly property bool active: root.osReady !== "" || root.osAvailable !== "" || root.osBackground
+                                    width: Math.max(implicitWidth, osButtonWidest.implicitWidth)
+                                    opacity: active ? 1 : 0
+                                    enabled: active && !root.osInstalling && !root.osBackground
+                                    text: root.osReady ? "Restart" : root.osInstalling || root.osBackground ? "Updating"
+                                        : root.osInstallError ? "Retry" : "Install"
+                                    iconName: root.osReady ? "restart_alt" : root.osInstalling || root.osBackground ? "downloading" : "download"
+                                    onClicked: root.osReady ? Quickshell.execDetached(["systemctl", "reboot"]) : root.installOs()
+                                }
+
+                                DButton {
+                                    id: osButtonWidest   // measures only; a Row skips invisible items
+                                    visible: false
+                                    text: "Updating"
+                                    iconName: "downloading"
+                                }
                             }
 
-                            Column {
-                                width: parent.width
-                                spacing: Theme.spacingXS
+                            Tile {
+                                flat: true
+                                visible: popout.shown === "apps"
+                                detailMinLines: 1
+                                singleLineTitle: true
+                                icon: "apps"
+                                tint: popout.appsPending ? Theme.primary : Theme.onSurfaceVariant
+                                title: root.flatpakCount > 0 ? root.flatpakCount + (root.flatpakCount === 1 ? " app update" : " app updates")
+                                                             : "Apps are up to date"
+                                detail: root.flatpakUpdating ? "Updating apps and runtimes…"
+                                      : root.flatpakUpdateError ? "Update failed: " + root.flatpakUpdateError
+                                      : "Updated automatically once a day"
 
-                                NotesHeading {
-                                    text: "Security fixes"
+                                DButton {
+                                    visible: popout.appsPending
+                                    enabled: !root.flatpakUpdating
+                                    text: root.flatpakUpdating ? "Updating" : root.flatpakUpdateError ? "Retry" : "Update"
+                                    iconName: root.flatpakUpdating ? "downloading" : "download"
+                                    onClicked: root.updateFlatpaks()
                                 }
+                                CloseSection {}
+                            }
 
-                                NotesText {
-                                    visible: text !== ""
-                                    text: !notesCard.c ? ""
-                                        : !notesCard.c.security_complete ? "Possibly incomplete: some security data could not be read for this release."
-                                        : notesCard.c.security.length === 0 ? "None known for the updated packages." : ""
+                            Tile {
+                                flat: true
+                                visible: popout.shown === "firmware"
+                                detailMinLines: 1
+                                singleLineTitle: true
+                                icon: "memory"
+                                tint: root.firmware.length > 0 ? Theme.primary : Theme.onSurfaceVariant
+                                title: root.firmware.length > 0 ? root.firmware.length + (root.firmware.length === 1 ? " firmware update" : " firmware updates")
+                                                                : "Firmware is up to date"
+                                detail: root.firmware.length > 0 ? "Install in a terminal: fwupdmgr update" : "For this computer and its devices"
+
+                                CloseSection {}
+                            }
+
+                            Tile {
+                                flat: true
+                                visible: popout.shown === "channel"
+                                detailMinLines: 1
+                                singleLineTitle: true
+                                icon: popout.experimental ? "science" : "verified"
+                                tint: popout.experimental ? Theme.warning : Theme.onSurfaceVariant
+                                title: "Release channel: " + (popout.experimental ? "experimental" : "stable")
+                                detail: popout.experimental ? "Every new build, before it is promoted to stable"
+                                                            : "Builds promoted after testing"
+
+                                CloseSection {}
+                            }
+
+                            Tile {
+                                flat: true
+                                visible: popout.shown === "defaults"
+                                detailMinLines: 1
+                                singleLineTitle: true
+                                icon: "tune"
+                                tint: Theme.primary
+                                title: "New desktop defaults"
+                                detail: root.skelChanges.length + (root.skelChanges.length === 1 ? " file" : " files") + " changed by an update"
+
+                                DButton {
+                                    text: "Apply all"
+                                    iconName: "done_all"
+                                    onClicked: root.skelAction("apply", "--all")
                                 }
+                                CloseSection {}
+                            }
+                        }
 
-                                Repeater {
-                                    model: notesCard.c?.security ?? []
-                                    delegate: Column {
-                                        id: fixItem
-                                        required property var modelData
-                                        readonly property bool open: root.notesFixOpen === modelData.name
+                        Rectangle {
+                            id: stageRule
+                            anchors.top: stageHead.bottom
+                            anchors.topMargin: Theme.spacingS
+                            width: parent.width
+                            height: 1
+                            color: Theme.outlineVariant
+                        }
+
+                        Item {
+                            id: stageBody
+                            anchors.top: stageRule.bottom
+                            anchors.topMargin: Theme.spacingS
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+
+                            // What the update changes, or, without one, what the running version did.
+                            SectionPane {
+                                id: notesPane
+                                readonly property var c: root.osChanges
+                                section: "system"
+                                contentHeight: notesColumn.implicitHeight
+
+                                Column {
+                                    id: notesColumn
+                                    visible: notesPane.c !== null
+                                    width: parent.width
+                                    spacing: Theme.spacingM
+
+                                    Column {
                                         width: parent.width
 
-                                        NotesRow {
-                                            label: fixItem.modelData.name
-                                            value: root.fixCountText(fixItem.modelData)
-                                            open: fixItem.open
-                                            onToggled: root.notesFixOpen = fixItem.open ? "" : fixItem.modelData.name
+                                        Item {
+                                            width: parent.width
+                                            height: notesLink.height
+
+                                            StyledText {
+                                                anchors.left: parent.left
+                                                anchors.right: notesLink.left
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: root.osPending ? "What's new" : "What changed in this version"
+                                                color: Theme.onSurface
+                                                font.pixelSize: Theme.fontSizeMedium
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                            }
+
+                                            NotesLink {
+                                                id: notesLink
+                                                anchors.right: parent.right
+                                                buttonHeight: 32
+                                                text: "Full notes"
+                                                url: notesPane.c?.url ?? ""
+                                            }
                                         }
 
                                         NotesText {
                                             color: Theme.onSurfaceVariant
-                                            font.family: Theme.monoFontFamily
-                                            text: (fixItem.modelData.old ?? "new") + " → " + (fixItem.modelData.new ?? "removed")
+                                            text: !notesPane.c ? ""
+                                                : "Since " + notesPane.c.from + (root.osPending ? ", the version you run" : ", the version you ran before")
+                                                  + (notesPane.c.complete ? "" : ". The oldest of these changes are no longer listed")
+                                        }
+                                    }
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Security fixes"
                                         }
 
                                         NotesText {
-                                            visible: fixItem.open && fixItem.modelData.ids.length > 0
-                                            topPadding: Theme.spacingXS
-                                            text: fixItem.modelData.ids.join(", ")
+                                            visible: text !== ""
+                                            text: !notesPane.c ? ""
+                                                : !notesPane.c.security_complete ? "Possibly incomplete: some security data could not be read for this release."
+                                                : notesPane.c.security.length === 0 ? "None known for the updated packages." : ""
                                         }
 
-                                        Flow {
-                                            visible: fixItem.open && fixItem.modelData.links.length > 0
-                                            width: parent.width
+                                        Repeater {
+                                            model: notesPane.c?.security ?? []
+                                            delegate: Column {
+                                                id: fixItem
+                                                required property var modelData
+                                                readonly property bool open: root.notesFixOpen === modelData.name
+                                                width: parent.width
 
-                                            Repeater {
-                                                model: fixItem.open ? fixItem.modelData.links : []
-                                                delegate: NotesLink {
-                                                    required property var modelData
-                                                    text: modelData.text
-                                                    url: modelData.url
+                                                NotesRow {
+                                                    label: fixItem.modelData.name
+                                                    value: root.fixCountText(fixItem.modelData)
+                                                    open: fixItem.open
+                                                    onToggled: root.notesFixOpen = fixItem.open ? "" : fixItem.modelData.name
                                                 }
+
+                                                NotesText {
+                                                    color: Theme.onSurfaceVariant
+                                                    font.family: Theme.monoFontFamily
+                                                    text: (fixItem.modelData.old ?? "new") + " → " + (fixItem.modelData.new ?? "removed")
+                                                }
+
+                                                NotesText {
+                                                    visible: fixItem.open && fixItem.modelData.ids.length > 0
+                                                    topPadding: Theme.spacingXS
+                                                    text: fixItem.modelData.ids.join(", ")
+                                                }
+
+                                                Flow {
+                                                    visible: fixItem.open && fixItem.modelData.links.length > 0
+                                                    width: parent.width
+
+                                                    Repeater {
+                                                        model: fixItem.open ? fixItem.modelData.links : []
+                                                        delegate: NotesLink {
+                                                            required property var modelData
+                                                            text: modelData.text
+                                                            url: modelData.url
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Column {
+                                        visible: (notesPane.c?.commits.length ?? 0) > 0
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "TungstenOS"
+                                        }
+
+                                        Repeater {
+                                            model: notesPane.c?.commits ?? []
+                                            delegate: NotesText {
+                                                required property string modelData
+                                                text: modelData
+                                            }
+                                        }
+                                    }
+
+                                    Column {
+                                        id: packagesColumn
+                                        readonly property int shortCount: 40
+                                        readonly property var all: !notesPane.c ? []
+                                            : notesPane.c.updated.concat(notesPane.c.added, notesPane.c.removed)
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Packages" + (!notesPane.c || packagesColumn.all.length === 0 ? "" : " · "
+                                                  + [[notesPane.c.updated.length, "updated"], [notesPane.c.added.length, "added"],
+                                                     [notesPane.c.removed.length, "removed"]].filter(x => x[0] > 0).map(x => x.join(" ")).join(", "))
+                                        }
+
+                                        NotesText {
+                                            visible: packagesColumn.all.length === 0
+                                            text: "No package changes."
+                                        }
+
+                                        Repeater {
+                                            model: root.notesAllPackages ? packagesColumn.all : packagesColumn.all.slice(0, packagesColumn.shortCount)
+                                            delegate: VersionRow {
+                                                required property var modelData
+                                                label: modelData.name
+                                                value: !modelData.old ? "added " + modelData.new
+                                                     : !modelData.new ? "removed " + modelData.old
+                                                     : modelData.old + " → " + modelData.new
+                                            }
+                                        }
+
+                                        // A computer that was off for weeks can have hundreds.
+                                        NotesRow {
+                                            visible: packagesColumn.all.length > packagesColumn.shortCount
+                                            label: root.notesAllPackages ? "Show fewer" : "Show all " + packagesColumn.all.length
+                                            open: root.notesAllPackages
+                                            onToggled: root.notesAllPackages = !root.notesAllPackages
+                                        }
+                                    }
+                                }
+                            }
+
+                            EmptyNote {
+                                visible: popout.shown === "system" && root.osChanges === null
+                                icon: "description"
+                                text: root.osPending ? "Release notes not available.\nInstalling the update works all the same."
+                                                     : "The changes of an update are listed here."
+                            }
+
+                            SectionPane {
+                                section: "apps"
+                                contentHeight: appsColumn.implicitHeight
+
+                                Column {
+                                    id: appsColumn
+                                    width: parent.width
+                                    spacing: Theme.spacingM
+
+                                    // Updates that add permissions: held back until allowed.
+                                    Repeater {
+                                        model: root.flatpakHeld
+                                        delegate: Tile {
+                                            required property var modelData
+                                            flat: true
+                                            icon: "front_hand"
+                                            tint: Theme.warning
+                                            title: modelData.name + " " + modelData.to + " wants new permissions"
+                                            detail: (modelData.added ?? []).join(", ")
+                                                    + ((modelData.removed ?? []).length > 0 ? " · drops: " + modelData.removed.join(", ") : "")
+                                                    + " · not installed until you allow it"
+
+                                            DButton {
+                                                text: "Allow"
+                                                iconName: "done"
+                                                onClicked: root.flatpakAllow(modelData.id)
+                                            }
+                                        }
+                                    }
+
+                                    // Permissions apps gained in an automatic update.
+                                    Repeater {
+                                        model: root.flatpakPermShown
+                                        delegate: Tile {
+                                            required property var modelData
+                                            flat: true
+                                            warnKey: modelData.key
+                                            warning: true
+                                            icon: "shield"
+                                            tint: Theme.warning
+                                            title: modelData.name + " gained permissions"
+                                            detail: modelData.added.join(", ")
+                                                    + (modelData.removed.length > 0 ? " · lost: " + modelData.removed.join(", ") : "")
+                                                    + " · " + root.agoText(modelData.time)
+                                        }
+                                    }
+
+                                    Column {
+                                        visible: root.flatpakNames.length > 0
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Ready to update"
+                                        }
+
+                                        Repeater {
+                                            model: root.flatpakNames
+                                            delegate: NotesText {
+                                                required property string modelData
+                                                text: modelData
+                                            }
+                                        }
+                                    }
+
+                                    Column {
+                                        visible: root.flatpakRecent.length > 0
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Recently updated"
+                                        }
+
+                                        Repeater {
+                                            model: root.flatpakRecent
+                                            delegate: VersionRow {
+                                                required property var modelData
+                                                label: modelData.name
+                                                value: (modelData.from && modelData.to && modelData.from !== modelData.to
+                                                        ? modelData.from + " → " + modelData.to + " · " : "") + root.agoText(modelData.time)
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            Column {
-                                visible: (notesCard.c?.commits.length ?? 0) > 0
-                                width: parent.width
-                                spacing: Theme.spacingXS
-
-                                NotesHeading {
-                                    text: "TungstenOS"
-                                }
-
-                                Repeater {
-                                    model: notesCard.c?.commits ?? []
-                                    delegate: NotesText {
-                                        required property string modelData
-                                        text: "• " + modelData
-                                    }
-                                }
+                            EmptyNote {
+                                visible: popout.shown === "apps" && appsColumn.implicitHeight === 0
+                                icon: "apps"
+                                text: "No app was updated yet."
                             }
 
-                            Column {
-                                id: packagesColumn
-                                readonly property var all: !notesCard.c ? []
-                                    : notesCard.c.updated.concat(notesCard.c.added, notesCard.c.removed)
-                                width: parent.width
+                            SectionPane {
+                                section: "firmware"
+                                contentHeight: firmwareColumn.implicitHeight
 
-                                NotesHeading {
-                                    text: "Packages"
-                                }
-
-                                NotesText {
-                                    visible: packagesColumn.all.length === 0
-                                    topPadding: Theme.spacingXS
-                                    text: "No package changes."
-                                }
-
-                                NotesRow {
-                                    visible: packagesColumn.all.length > 0
-                                    label: !notesCard.c ? "" : [[notesCard.c.updated.length, "updated"], [notesCard.c.added.length, "added"],
-                                            [notesCard.c.removed.length, "removed"]].filter(x => x[0] > 0).map(x => x.join(" ")).join(", ")
-                                    open: root.notesPackagesOpen
-                                    onToggled: root.notesPackagesOpen = !root.notesPackagesOpen
-                                }
-
-                                Repeater {
-                                    model: root.notesOpen && root.notesPackagesOpen ? packagesColumn.all : []
-                                    delegate: Column {
-                                        id: packageItem
-                                        required property var modelData
-                                        width: parent.width
-                                        bottomPadding: Theme.spacingXS
-
-                                        NotesText {
-                                            text: packageItem.modelData.name
-                                        }
-
-                                        NotesText {
-                                            color: Theme.onSurfaceVariant
-                                            font.family: Theme.monoFontFamily
-                                            text: !packageItem.modelData.old ? "added " + packageItem.modelData.new
-                                                : !packageItem.modelData.new ? "removed " + packageItem.modelData.old
-                                                : packageItem.modelData.old + " → " + packageItem.modelData.new
-                                        }
-                                    }
-                                }
-                            }
-
-                            NotesLink {
-                                text: "Full notes on GitHub"
-                                url: notesCard.c?.url ?? ""
-                            }
-                        }
-                    }
-
-                    Tile {
-                        visible: root.osSetAside.length > 0 && root.corruption === null
-                        icon: "report"
-                        tint: Theme.warning
-                        title: "TungstenOS " + root.osSetAside.join(", ") + " set aside"
-                        detail: "It failed to start or its system files are damaged, so this computer starts the other version and has no fallback. The next update replaces it."
-                    }
-
-                    // tungsten-channel: which builds this machine updates to.
-                    Tile {
-                        readonly property bool experimental: root.status?.os?.channel === "experimental"
-                        icon: experimental ? "science" : "verified"
-                        tint: experimental ? Theme.warning : Theme.onSurfaceVariant
-                        title: "Release channel: " + (experimental ? "experimental" : "stable")
-                        detail: experimental ? "Every new build, before it is promoted to stable"
-                                             : "Builds promoted after testing"
-                    }
-
-                    Tile {
-                        id: flatpakTile
-                        readonly property bool pending: root.flatpakCount > 0 || root.flatpakUpdating
-                        icon: pending ? "apps" : "check_circle"
-                        tint: pending ? Theme.primary : Theme.onSurfaceVariant
-                        singleLineTitle: true
-                        title: root.flatpakCount > 0 ? root.flatpakCount + " Flatpak updates" : "Flatpak apps are up to date"
-                        detail: root.flatpakUpdating ? "Updating apps and runtimes…"
-                              : root.flatpakUpdateError ? "Update failed: " + root.flatpakUpdateError
-                              : root.flatpakCount > 0 ? root.namesText(root.flatpakNames, 3) + " · installed automatically once a day"
-                                    + (root.flatpakHeld.length > 0 ? ", except those waiting for you below" : "")
-                              : root.flatpakLastText
-
-                        DButton {
-                            visible: flatpakTile.pending
-                            enabled: !root.flatpakUpdating
-                            text: root.flatpakUpdating ? "Updating" : root.flatpakUpdateError ? "Retry" : "Update"
-                            iconName: root.flatpakUpdating ? "downloading" : "download"
-                            onClicked: root.updateFlatpaks()
-                        }
-                    }
-
-                    // Updates that add permissions: held back until allowed.
-                    Repeater {
-                        model: root.flatpakHeld
-                        delegate: Tile {
-                            required property var modelData
-                            icon: "front_hand"
-                            tint: Theme.warning
-                            title: modelData.name + " " + modelData.to + " wants new permissions"
-                            detail: (modelData.added ?? []).join(", ")
-                                    + ((modelData.removed ?? []).length > 0 ? " · drops: " + modelData.removed.join(", ") : "")
-                                    + " · not installed until you allow it"
-
-                            DButton {
-                                text: "Allow"
-                                iconName: "done"
-                                onClicked: root.flatpakAllow(modelData.id)
-                            }
-                        }
-                    }
-
-                    // Permissions apps gained in an automatic update.
-                    Repeater {
-                        model: root.flatpakPermShown
-                        delegate: Tile {
-                            required property var modelData
-                            warnKey: modelData.key
-                            warning: true
-                            icon: "shield"
-                            tint: Theme.warning
-                            title: modelData.name + " gained permissions"
-                            detail: modelData.added.join(", ")
-                                    + (modelData.removed.length > 0 ? " · lost: " + modelData.removed.join(", ") : "")
-                                    + " · " + root.agoText(modelData.time)
-                        }
-                    }
-
-                    Tile {
-                        last: root.firmware.length === 0
-                        visible: root.firmware.length === 0
-                        icon: "check_circle"
-                        tint: Theme.onSurfaceVariant
-                        title: "Firmware is up to date"
-                    }
-
-                    Repeater {
-                        model: root.firmware
-                        delegate: Tile {
-                            required property var modelData
-                            required property int index
-                            last: index === root.firmware.length - 1
-                            warnKey: modelData.dbx ? root.dbxKey : ""
-                            warning: modelData.dbx === true
-                            icon: modelData.dbx ? "gpp_maybe" : "memory"
-                            tint: modelData.dbx ? Theme.warning : Theme.primary
-                            title: modelData.dbx ? "Secure Boot revocations (dbx)" : modelData.name
-                            detail: modelData.version + " → " + modelData.new + " · fwupdmgr update"
-                        }
-                    }
-
-                    // Desktop defaults an update changed: each one shown before it is applied.
-                    Item {
-                        width: parent.width
-                        height: Theme.spacingM
-                        visible: root.skelChanges.length > 0
-                    }
-
-                    Tile {
-                        first: true
-                        visible: root.skelChanges.length > 0
-                        icon: "tune"
-                        tint: Theme.primary
-                        title: "New desktop defaults"
-                        detail: root.skelChanges.length + (root.skelChanges.length === 1 ? " file" : " files")
-                                + " changed by a TungstenOS update · your edits are kept where they do not overlap"
-
-                        DButton {
-                            text: "Apply all"
-                            iconName: "done_all"
-                            onClicked: root.skelAction("apply", "--all")
-                        }
-                    }
-
-                    Repeater {
-                        model: root.skelChanges
-                        delegate: Column {
-                            id: skelItem
-                            required property var modelData
-                            required property int index
-                            readonly property bool open: root.skelOpen === modelData.path
-                            readonly property bool lastItem: index === root.skelChanges.length - 1
-                            width: parent.width
-                            spacing: 2
-
-                            Tile {
-                                last: skelItem.lastItem && !skelItem.open
-                                icon: skelItem.modelData.kind === "add" ? "note_add" : "description"
-                                tint: skelItem.modelData.kind === "replace" || skelItem.modelData.kind === "differs"
-                                      ? Theme.warning : Theme.onSurfaceVariant
-                                title: "~/" + skelItem.modelData.path
-                                detail: root.skelKindText(skelItem.modelData.kind)
-                                        + " · +" + skelItem.modelData.added + " −" + skelItem.modelData.removed
-
-                                DIconButton {
-                                    iconName: skelItem.open ? "visibility_off" : "visibility"
-                                    tooltipText: skelItem.open ? "Hide the changes" : "Show the changes"
-                                    onClicked: root.toggleSkelDiff(skelItem.modelData.path)
-                                }
-                                DIconButton {
-                                    iconName: "check"
-                                    tooltipText: "Apply"
-                                    onClicked: root.skelAction("apply", skelItem.modelData.path)
-                                }
-                                DIconButton {
-                                    iconName: "close"
-                                    tooltipText: "Keep mine (asks again after the next change)"
-                                    onClicked: root.skelAction("skip", skelItem.modelData.path)
-                                }
-                            }
-
-                            DCard {
-                                visible: skelItem.open
-                                width: parent.width
-                                height: diffText.implicitHeight + pad * 2
-                                restRadius: Theme.groupedListInnerRadius
-                                topLeftRadius: Theme.groupedListInnerRadius
-                                topRightRadius: Theme.groupedListInnerRadius
-                                bottomLeftRadius: skelItem.lastItem ? Theme.cornerRadiusL : Theme.groupedListInnerRadius
-                                bottomRightRadius: skelItem.lastItem ? Theme.cornerRadiusL : Theme.groupedListInnerRadius
-
-                                StyledText {
-                                    id: diffText
+                                Column {
+                                    id: firmwareColumn
                                     width: parent.width
-                                    textFormat: Text.RichText
-                                    wrapMode: Text.WrapAnywhere
-                                    font.family: Theme.monoFontFamily
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    text: root.skelDiffLoading ? "Loading…"
-                                          : root.skelDiff ? root.diffHtml(root.skelDiff)
-                                          : "No line changes (only permissions, or skel-sync could not read the file)"
+                                    spacing: Theme.spacingM
+
+                                    Repeater {
+                                        model: root.firmware
+                                        delegate: Tile {
+                                            required property var modelData
+                                            flat: true
+                                            warnKey: modelData.dbx ? root.dbxKey : ""
+                                            warning: modelData.dbx === true
+                                            icon: modelData.dbx ? "gpp_maybe" : "memory"
+                                            tint: modelData.dbx ? Theme.warning : Theme.primary
+                                            title: modelData.dbx ? "Secure Boot revocations (dbx)" : modelData.name
+                                            detail: modelData.version + " → " + modelData.new
+                                        }
+                                    }
                                 }
                             }
+
+                            EmptyNote {
+                                visible: popout.shown === "firmware" && root.firmware.length === 0
+                                icon: "memory"
+                                text: "Nothing to install."
+                            }
+
+                            // tungsten-channel: which builds this machine updates to.
+                            SectionPane {
+                                section: "channel"
+                                contentHeight: channelColumn.implicitHeight
+
+                                Column {
+                                    id: channelColumn
+                                    width: parent.width
+                                    spacing: Theme.spacingM
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Stable"
+                                        }
+                                        NotesText {
+                                            text: "Builds promoted after testing. For computers you depend on."
+                                        }
+                                    }
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Experimental"
+                                        }
+                                        NotesText {
+                                            text: "Every new build, as soon as it is published. For test computers."
+                                        }
+                                    }
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: Theme.spacingXS
+
+                                        NotesHeading {
+                                            text: "Switch to " + (popout.experimental ? "stable" : "experimental")
+                                        }
+                                        NotesText {
+                                            font.family: Theme.monoFontFamily
+                                            text: "run0 tungsten-channel " + (popout.experimental ? "stable" : "experimental")
+                                        }
+                                        NotesText {
+                                            visible: popout.experimental
+                                            color: Theme.onSurfaceVariant
+                                            text: "This computer then keeps its version until stable has a newer one."
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Desktop defaults an update changed: each one shown before it is applied.
+                            SectionPane {
+                                section: "defaults"
+                                contentHeight: defaultsColumn.implicitHeight
+
+                                Column {
+                                    id: defaultsColumn
+                                    width: parent.width
+                                    spacing: Theme.spacingM
+
+                                    NotesText {
+                                        color: Theme.onSurfaceVariant
+                                        text: "Your edits are kept where they do not overlap."
+                                    }
+
+                                    Repeater {
+                                        model: root.skelChanges
+                                        delegate: Column {
+                                            id: skelItem
+                                            required property var modelData
+                                            readonly property bool open: root.skelOpen === modelData.path
+                                            width: parent.width
+                                            spacing: Theme.spacingS
+
+                                            Tile {
+                                                flat: true
+                                                icon: skelItem.modelData.kind === "add" ? "note_add" : "description"
+                                                tint: skelItem.modelData.kind === "replace" || skelItem.modelData.kind === "differs"
+                                                      ? Theme.warning : Theme.onSurfaceVariant
+                                                title: "~/" + skelItem.modelData.path
+                                                detail: root.skelKindText(skelItem.modelData.kind)
+                                                        + " · +" + skelItem.modelData.added + " −" + skelItem.modelData.removed
+
+                                                DIconButton {
+                                                    iconName: skelItem.open ? "visibility_off" : "visibility"
+                                                    tooltipText: skelItem.open ? "Hide the changes" : "Show the changes"
+                                                    onClicked: root.toggleSkelDiff(skelItem.modelData.path)
+                                                }
+                                                DIconButton {
+                                                    iconName: "check"
+                                                    tooltipText: "Apply"
+                                                    onClicked: root.skelAction("apply", skelItem.modelData.path)
+                                                }
+                                                DIconButton {
+                                                    iconName: "close"
+                                                    tooltipText: "Keep mine (asks again after the next change)"
+                                                    onClicked: root.skelAction("skip", skelItem.modelData.path)
+                                                }
+                                            }
+
+                                            StyledText {
+                                                visible: skelItem.open
+                                                width: parent.width
+                                                textFormat: Text.RichText
+                                                wrapMode: Text.WrapAnywhere
+                                                font.family: Theme.monoFontFamily
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                text: root.skelDiffLoading ? "Loading…"
+                                                      : root.skelDiff ? root.diffHtml(root.skelDiff)
+                                                      : "No line changes (only permissions, or skel-sync could not read the file)"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        id: sectionStrip
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        spacing: Theme.spacingS
+
+                        SectionTile {
+                            section: "apps"
+                            icon: "apps"
+                            label: "Apps"
+                            tint: root.flatpakHeldWarn || root.flatpakPermWarn ? Theme.warning
+                                : popout.appsPending ? Theme.primary : Theme.onSurfaceVariant
+                            summary: !root.status ? "Not checked yet"
+                                 : root.flatpakUpdating ? "Updating…"
+                                 : root.flatpakUpdateError ? "Update failed"
+                                 : root.flatpakHeldWarn ? root.flatpakHeld.length + " waiting for you"
+                                 : root.flatpakPermWarn ? "New permissions"
+                                 : root.flatpakCount > 0 ? root.flatpakCount + (root.flatpakCount === 1 ? " update" : " updates")
+                                 : "Up to date"
+                        }
+
+                        SectionTile {
+                            section: "firmware"
+                            icon: root.dbxUpdate ? "gpp_maybe" : "memory"
+                            label: "Firmware"
+                            tint: root.dbxUpdate ? Theme.warning : root.firmware.length > 0 ? Theme.primary : Theme.onSurfaceVariant
+                            summary: !root.status ? "Not checked yet"
+                                 : root.firmware.length > 0 ? root.firmware.length + (root.firmware.length === 1 ? " update" : " updates")
+                                 : "Up to date"
+                        }
+
+                        SectionTile {
+                            section: "channel"
+                            icon: popout.experimental ? "science" : "verified"
+                            label: "Channel"
+                            tint: popout.experimental ? Theme.warning : Theme.onSurfaceVariant
+                            summary: popout.experimental ? "Experimental" : "Stable"
                         }
                     }
                 }
