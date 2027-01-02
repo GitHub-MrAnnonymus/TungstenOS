@@ -2868,16 +2868,10 @@ read_lnk_files_pattern(tungsten_pika_t, tungsten_startup_t, tungsten_startup_t)
 allow tungsten_pika_t tungsten_startup_t:dir watch;
 allow tungsten_pika_t tungsten_startup_t:file map;
 
-# Apps read.
+# Apps read. Saving one of these files in a Flatpak editor (VSCodium) is refused; Dux Edit,
+# from the image, runs in the session and may.
 list_dirs_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
 read_files_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
 read_lnk_files_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
 allow tungsten_flatpak_t tungsten_startup_t:file map;
 allow tungsten_flatpak_t tungsten_startup_t:{ dir file } watch;
-
-# TRIAL, to be removed: changes by apps still succeed, and each one is logged ("granted"),
-# to find the apps that need one of these places before they are refused.
-allow tungsten_flatpak_t tungsten_startup_t:dir manage_dir_perms;
-allow tungsten_flatpak_t tungsten_startup_t:{ file lnk_file } manage_file_perms;
-auditallow tungsten_flatpak_t tungsten_startup_t:dir { add_name create remove_name rename reparent rmdir setattr };
-auditallow tungsten_flatpak_t tungsten_startup_t:{ file lnk_file } { append create link rename setattr unlink write };
