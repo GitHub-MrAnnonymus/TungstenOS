@@ -1,9 +1,12 @@
 #!/bin/bash
 # Watches the places where something can make itself start with every login or session,
 # the first thing an attacker who ran code as the user once would change:
-#   user units (~/.config/systemd/user), autostart and environment files, uwsm's env,
-#   shell start files, exec lines of the Hyprland configuration, Dux Shell and Dux Edit
-#   plugins (QML they run), Flatpak overrides (the user's and the system's), launcher entries.
+#   user units (also Podman's and those in ~/.local/share), autostart and environment files,
+#   uwsm's env, shell start files, the Hyprland configuration (Lua, see content below), D-Bus
+#   services, tmpfiles, Dux Shell and Dux Edit plugins (QML they run), Flatpak overrides (the
+#   user's and the system's), launcher entries.
+# Flatpak apps cannot change most of these (tungsten_startup_t, selinux/tungsten.te); a
+# program outside a sandbox can.
 # Root keeps the baseline (/var/lib/tungsten/persist, unreadable for users), so code running
 # as the user cannot accept its own change; accepting asks for the administrator (run0).
 #
@@ -18,26 +21,71 @@ STATE=${PERSIST_STATE:-/var/lib/tungsten/persist}   # overridable for tests
 OUT=${PERSIST_OUT:-/run/tungsten-guard}
 MAXDIFF=60   # diff lines per change shown in Tungsten Guard
 
+# Whether Dux Shell loads plugins from the homes: not on TungstenOS, unless the administrator
+# allows it in /etc/dms/cli-policy.json. Plugins that are never loaded are not watched.
+POLICY_FILES=${PERSIST_POLICY:-/usr/share/dms/cli-policy.json /etc/dms/cli-policy.json}
+home_plugins_enabled() {
+  local file value disabled=false
+  for file in $POLICY_FILES; do
+    [ -f "$file" ] || continue
+    value=$(jq -r '.disable_user_plugins | if . == null then "unset" else tostring end' "$file" 2>/dev/null) \
+      || value=true   # the shell turns every restriction on when a policy file is broken
+    if [ "$value" != unset ]; then disabled=$value; fi
+  done
+  [ "$disabled" != true ]
+}
+
 # The watched files of a home, NUL-separated: absolute paths.
 watched() {
   local h=$1 f
-  find "$h/.config/systemd/user" "$h/.config/autostart" "$h/.config/environment.d" \
-       "$h/.config/uwsm" "$h/.config/hypr" "$h/.config/dms/plugins" "$h/.config/dux/edit/plugins" \
+  local shell_plugins=()
+  if home_plugins_enabled; then shell_plugins=("$h/.config/dms/plugins"); fi
+  find "$h/.config/systemd/user" "$h/.config/containers/systemd" "$h/.local/share/systemd/user" \
+       "$h/.config/autostart" "$h/.config/environment.d" "$h/.config/uwsm" "$h/.config/hypr" \
+       "$h/.config/user-tmpfiles.d" "$h/.local/share/user-tmpfiles.d" "$h/.local/share/dbus-1" \
+       "${shell_plugins[@]}" "$h/.config/dux/edit/plugins" \
        "$h/.local/share/flatpak/overrides" "$h/.local/share/applications" \
        /var/lib/flatpak/overrides \
        -xdev \( -type f -o -type l \) -print0 2>/dev/null
-  for f in .bashrc .bash_profile .bash_login .profile .zshrc .zprofile .zshenv .zlogin; do
+  for f in .bashrc .bash_profile .bash_login .bash_logout .profile \
+           .zshrc .zprofile .zshenv .zlogin .zlogout; do
     [ -e "$h/$f" ] || [ -L "$h/$f" ] && printf '%s\0' "$h/$f"
   done
 }
 
-# What is compared of a file: a symlink's target; of the Hyprland configuration only the
-# exec lines (other edits are not startup entries); otherwise the whole content.
+# The lines of a Lua file that are more than settings. Dux Shell rewrites its own files in
+# ~/.config/hypr/dms (colors, monitors, layout), so comparing them whole would report every
+# change of the wallpaper. Lua has many ways to start a program (os.execute, io.popen, a file
+# loaded from elsewhere), so this knows what is harmless and prints every other line: once
+# strings, comments, the listed calls, "name =" and plain values are removed, only digits and
+# brackets may be left.
+lua_beyond_settings() {
+  awk '
+    {
+      rest = $0
+      gsub(/\\./, "", rest)                     # escaped characters in strings
+      gsub(/"[^"]*"/, "0", rest)
+      if (rest !~ /--\[/) sub(/--.*/, "", rest)   # not block comments: code may follow them
+      gsub(/hl\.(config|monitor|layer_rule|window_rule|animation|curve|bind|unbind)\(/, "(", rest)
+      gsub(/hl\.dsp\.(focus|layout|window\.[a-z_]+|group\.[a-z_]+|workspace\.[a-z_]+)\(/, "(", rest)
+      gsub(/[A-Za-z_][A-Za-z0-9_]*[ \t]*=/, "", rest)
+      rest = " " rest " "
+      while (gsub(/[^A-Za-z0-9_.](true|false|nil)[^A-Za-z0-9_.]/, " ", rest)) { }
+      if (rest ~ /[^-0-9.+(){}, \t\r]/) print
+    }' "$1"
+}
+
+# What is compared of a file: a symlink's target; of the Hyprland files Dux Shell writes,
+# the lines that are more than settings; otherwise the whole content.
 content() {
   local f=$1
-  if [ -L "$f" ]; then printf 'symlink to %s\n' "$(readlink -- "$f")"
-  else case $f in */.config/hypr/*) grep -i -- 'exec' "$f" || : ;; *) cat -- "$f" ;; esac
-  fi
+  if [ -L "$f" ]; then printf 'symlink to %s\n' "$(readlink -- "$f")"; return; fi
+  case $f in
+    */.config/hypr/dms/colors.lua | */.config/hypr/dms/outputs.lua | */.config/hypr/dms/layout.lua | \
+    */.config/hypr/dms/cursor.lua | */.config/hypr/dms/windowrules.lua | */.config/hypr/dms/binds-user.lua)
+      lua_beyond_settings "$f" ;;
+    *) cat -- "$f" ;;
+  esac
 }
 
 # The name of a path in the baseline: relative to the home, or absolute outside it.
@@ -55,13 +103,41 @@ snapshot() {
   done < <(watched "$h")
 }
 
+# Baselines from before 2027-01 hold only the "exec" lines of the Hyprland files and do not
+# know the directories added since. Where those lines are unchanged, the baseline takes the
+# new form without asking; where they differ, the change stays reported.
+BASE_FORMAT=2
+upgrade_base() {
+  local h=$1 base=$2 f k
+  if [ "$(cat "$base.format" 2>/dev/null)" = "$BASE_FORMAT" ]; then return; fi
+  while IFS= read -r -d '' f; do
+    k=$(key "$f" "$h")
+    case $k in
+      .config/hypr/*)
+        [ -f "$base/$k" ] && [ ! -L "$f" ] || continue
+        if [ "$(grep -i -- 'exec' "$f")" = "$(cat -- "$base/$k")" ]; then content "$f" > "$base/$k"; fi ;;
+      .config/containers/systemd/* | .config/user-tmpfiles.d/* | .local/share/systemd/user/* | \
+      .local/share/user-tmpfiles.d/* | .local/share/dbus-1/* | .bash_logout | .zlogout)
+        mkdir -p -- "$base/$(dirname -- "$k")"
+        content "$f" > "$base/$k" ;;
+    esac
+  done < <(watched "$h")
+  echo "$BASE_FORMAT" > "$base.format"
+}
+
 check_user() {
   local u=$1 uid h base cur json
   uid=$(id -u -- "$u") || return
   h=$(getent passwd "$u" | cut -d: -f6)
   [ -n "$h" ] && [ -d "$h/.config" ] || return   # a systemd-homed home is mounted only while in use
   base=$STATE/$u/base cur=$STATE/$u/current
-  if [ ! -d "$base" ]; then snapshot "$h" "$base"; fi
+  if [ ! -d "$base" ]; then
+    snapshot "$h" "$base"
+    echo "$BASE_FORMAT" > "$base.format"
+  fi
+  upgrade_base "$h" "$base"
+  # Plugins in the home were watched while the shell still loaded them.
+  if ! home_plugins_enabled; then rm -rf -- "$base/.config/dms"; fi
   snapshot "$h" "$cur"
   json='[]'
   while IFS= read -r line; do
@@ -107,5 +183,5 @@ case ${1:-} in
       fi
     fi
     check_user "$u" ;;
-  *) sed -n '10,13p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+  *) sed -n '13,16p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
 esac

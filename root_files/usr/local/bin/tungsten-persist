@@ -1,6 +1,6 @@
 #!/bin/bash
-# Startup entries (user units, autostart, shell start files, Hyprland exec lines, shell
-# plugins, Flatpak overrides, launcher entries) that changed since you last accepted them.
+# Startup entries (user units, autostart, shell start files, Hyprland configuration,
+# D-Bus services, Flatpak overrides, launcher entries) that changed since you last accepted them.
 # Tungsten Guard shows them too; see /usr/lib/tungsten/persist-watch.
 #
 #        tungsten-persist                      lists the changes, with what changed
