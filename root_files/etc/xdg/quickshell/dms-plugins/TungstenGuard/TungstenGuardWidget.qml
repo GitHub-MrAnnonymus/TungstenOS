@@ -2137,7 +2137,7 @@ PluginComponent {
                         title: n > 0 ? (n === 1 ? "1 startup entry changed" : n + " startup entries changed")
                                      : "Startup entries unchanged"
                         detail: n > 0 ? "Accept only what you changed yourself (asks for the administrator)"
-                                      : "User units, autostart, shell files, Hyprland exec lines, plugins"
+                                      : "User units, autostart, shell files, Hyprland, D-Bus services"
 
                         DButton {
                             visible: persistTile.n > 1

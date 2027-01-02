@@ -37,7 +37,7 @@ TungstenOS is an image-based, verified-boot desktop operating system built from 
 | Flatpak | Flathub limited to verified publishers (switchable); apps and runtimes updated daily, except app updates that add permissions: Tungsten Guard holds those back and shows what they add until the administrator allows them (`run0 tungsten-flatpak-hold allow <app>`) |
 | Performance | CachyOS-style settings without a security cost (writeback, cache pressure, transparent huge pages on request, I/O schedulers, write limits for removable disks, audio power saving on battery only, CPU priority for the desktop over containers and background jobs, TCP BBR, lazytime); `ntsync` for Wine and Proton |
 | Crash data | Crashes are logged with a backtrace; core dumps (process memory) are not stored |
-| Startup entries | Tungsten Guard reports changes to the places where something can start with every login (user units, autostart, shell start files, Hyprland exec lines, shell plugins, Flatpak overrides, launcher entries), with a diff; root keeps the baseline, so accepting a change asks for the administrator (`run0 tungsten-persist accept`) |
+| Startup entries | Tungsten Guard reports changes to the places where something can start with every login (user units, autostart, shell start files, the Hyprland configuration, D-Bus services, Flatpak overrides, launcher entries), with a diff; root keeps the baseline, so accepting a change asks for the administrator (`run0 tungsten-persist accept`) |
 | Logs | The system journal can be sealed (Forward Secure Sealing, `run0 tungsten-log-seal setup`): changes to earlier entries show when it is checked with the verification key, which stays off the machine |
 | Network | firewalld with inbound traffic dropped by default, encrypted DNS (dnscrypt-proxy, which also blocks IPv6 (AAAA) lookups), authenticated time (NTS) |
 
@@ -246,7 +246,9 @@ New builds are published as pre-releases first, the experimental channel; once a
 
 A factory reset also removes installed extensions; enable them again with `updatectl enable --now <name>`.
 
-An update can also change the desktop defaults in `/etc/skel` (the Hyprland configuration, Dux Shell plugins), which new accounts get. For existing accounts, Tungsten Guard lists the changed files with their diffs and applies each one only after approval (`/usr/lib/tungsten/skel-sync`): files the user never edited are replaced, edits are merged where they do not overlap with the update's, and a replaced file is backed up to `~/.local/state/tungsten/skel/backup`. Settings the shell manages itself (`settings.json`, generated colors, monitor layout) are left alone.
+An update can also change the desktop defaults in `/etc/skel` (the Hyprland configuration, shell start files), which new accounts get. For existing accounts, Tungsten Guard lists the changed files with their diffs and applies each one only after approval (`/usr/lib/tungsten/skel-sync`): files the user never edited are replaced, edits are merged where they do not overlap with the update's, and a replaced file is backed up to `~/.local/state/tungsten/skel/backup`. Settings the shell manages itself (`settings.json`, generated colors, monitor layout) are left alone.
+
+Dux Shell plugins run inside the shell, which may capture the screen, so they come from the system and not from the home: Tungsten Guard and the calculator are in `/etc/xdg/quickshell/dms-plugins`, and `/usr/share/dms/cli-policy.json` turns plugins in `~/.config/dms/plugins` off. The administrator adds one by copying its folder to `/etc/xdg/quickshell/dms-plugins`, or allows plugins from homes again with `{"disable_user_plugins": false}` in `/etc/dms/cli-policy.json`.
 
 ## Automation
 
