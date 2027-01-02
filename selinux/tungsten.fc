@@ -122,3 +122,12 @@ HOME_DIR/\.cache/pika-backup(/.*)?			gen_context(system_u:object_r:tungsten_pika
 /var/lib/dnscrypt-proxy(/.*)?				gen_context(system_u:object_r:tungsten_dnscrypt_var_lib_t)
 /var/log/dnscrypt-proxy(/.*)?				gen_context(system_u:object_r:tungsten_dnscrypt_log_t)
 /usr/bin/ntp-daemon				--	gen_context(system_u:object_r:tungsten_ntp_exec_t)
+
+# Startup files: read only for Flatpak apps (tungsten_startup_t, tungsten.te). home-label
+# creates and relabels the same list at login. Shell Lua, QML and prompt themes can run
+# commands; quickshell keeps the compiled QML of the shell in the cache.
+HOME_DIR/\.(zshrc|zshenv|zprofile|zlogin|zlogout)	--	gen_context(system_u:object_r:tungsten_startup_t)
+HOME_DIR/\.(bashrc|bash_profile|bash_login|bash_logout|profile)	--	gen_context(system_u:object_r:tungsten_startup_t)
+HOME_DIR/\.config/(alacritty|autostart|dms|dux|environment\.d|hypr|ohmyposh|user-tmpfiles\.d|uwsm)(/.*)?	gen_context(system_u:object_r:tungsten_startup_t)
+HOME_DIR/\.local/share/(dbus-1|user-tmpfiles\.d)(/.*)?	gen_context(system_u:object_r:tungsten_startup_t)
+HOME_DIR/\.cache/quickshell(/.*)?			gen_context(system_u:object_r:tungsten_startup_t)

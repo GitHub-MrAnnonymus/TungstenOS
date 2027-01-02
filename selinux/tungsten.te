@@ -2805,3 +2805,79 @@ miscfiles_read_generic_certs(tungsten_ntp_t)
 # state of ntpd-rs.service, which refpolicy labels as a unit of ntpd. Without this it failed
 # as a whole ("Failed to query server: Access denied").
 allow ntpd_t ntpd_unit_t:service status;
+
+########################################
+# Startup files: what runs with the next login, terminal or Hyprland start. Shell start
+# files, Hyprland, uwsm, autostart, environment files, D-Bus services, the shell and its
+# compiled QML cache, the terminal and its prompt (tungsten.fc). A Flatpak app that may see
+# the home or ~/.config could write them as xdg_config_t or user_home_t, and its commands
+# would then run outside its sandbox. Their own type: the session keeps full access (as for
+# all configuration, through xdg_config_type), apps only read. User units are protected the
+# same way (systemd_conf_home_t).
+#
+# An app may still rename and create entries in ~/.config itself, but not replace one of
+# these directories: that needs rename or rmdir on this type. home-label creates missing
+# ones at login, so that an app cannot put its own there first, and restores the label of
+# files an editor replaced (a new file under a temporary name, then renamed).
+type tungsten_startup_t;
+xdg_config_content(tungsten_startup_t)
+
+gen_require(`
+	type user_dbusd_t, user_home_dir_t, user_home_t, xdg_cache_t, xdg_config_t, xdg_data_t;
+')
+# What the session creates under these names gets the type at once.
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".zshrc")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".zshenv")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".zprofile")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".zlogin")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".zlogout")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".bashrc")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".bash_profile")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".bash_login")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".bash_logout")
+filetrans_pattern(user_t, user_home_dir_t, tungsten_startup_t, file, ".profile")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "alacritty")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "autostart")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "dms")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "dux")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "environment.d")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "hypr")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "ohmyposh")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "user-tmpfiles.d")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_config_t, tungsten_startup_t, dir, "uwsm")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_data_t, tungsten_startup_t, dir, "dbus-1")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_data_t, tungsten_startup_t, dir, "user-tmpfiles.d")
+filetrans_pattern({ user_t tungsten_flatpak_t }, xdg_cache_t, tungsten_startup_t, dir, "quickshell")
+
+# The shell and the terminal reload their settings when these change.
+allow user_t tungsten_startup_t:{ dir file } watch;
+# The user manager reads autostart and environment.d, the session bus its services,
+# systemd-tmpfiles the user configuration.
+list_dirs_pattern({ user_systemd_t user_dbusd_t user_systemd_tmpfiles_t }, tungsten_startup_t, tungsten_startup_t)
+read_files_pattern({ user_systemd_t user_dbusd_t user_systemd_tmpfiles_t }, tungsten_startup_t, tungsten_startup_t)
+read_lnk_files_pattern({ user_systemd_t user_dbusd_t user_systemd_tmpfiles_t }, tungsten_startup_t, tungsten_startup_t)
+allow user_systemd_t tungsten_startup_t:file map;
+allow user_dbusd_t tungsten_startup_t:dir watch;
+# bwrap may mount them into a sandbox.
+allow user_bubblewrap_t tungsten_startup_t:dir { getattr mounton open read search };
+allow user_bubblewrap_t tungsten_startup_t:file { getattr mounton open read };
+# Backups.
+list_dirs_pattern(tungsten_pika_t, tungsten_startup_t, tungsten_startup_t)
+read_files_pattern(tungsten_pika_t, tungsten_startup_t, tungsten_startup_t)
+read_lnk_files_pattern(tungsten_pika_t, tungsten_startup_t, tungsten_startup_t)
+allow tungsten_pika_t tungsten_startup_t:dir watch;
+allow tungsten_pika_t tungsten_startup_t:file map;
+
+# Apps read.
+list_dirs_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
+read_files_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
+read_lnk_files_pattern(tungsten_flatpak_t, tungsten_startup_t, tungsten_startup_t)
+allow tungsten_flatpak_t tungsten_startup_t:file map;
+allow tungsten_flatpak_t tungsten_startup_t:{ dir file } watch;
+
+# TRIAL, to be removed: changes by apps still succeed, and each one is logged ("granted"),
+# to find the apps that need one of these places before they are refused.
+allow tungsten_flatpak_t tungsten_startup_t:dir manage_dir_perms;
+allow tungsten_flatpak_t tungsten_startup_t:{ file lnk_file } manage_file_perms;
+auditallow tungsten_flatpak_t tungsten_startup_t:dir { add_name create remove_name rename reparent rmdir setattr };
+auditallow tungsten_flatpak_t tungsten_startup_t:{ file lnk_file } { append create link rename setattr unlink write };

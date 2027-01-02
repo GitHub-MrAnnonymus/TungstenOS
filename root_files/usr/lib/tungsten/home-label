@@ -18,4 +18,33 @@ esac
 case "$(stat -c %C "$home/.cache/trivalent_cache" 2>/dev/null)" in
   *:xdg_cache_t|*:xdg_cache_t:*) restorecon -RF "$home/.cache/trivalent_cache" ;;
 esac
+
+# Startup files (shell, Hyprland, autostart, Dux Shell; tungsten_startup_t): Flatpak apps may
+# not change them. At every login, because an editor that replaces a file gives the new one
+# the home's generic label. Missing directories are created, so that no app can put its own
+# there first. Same list as in selinux/tungsten.fc, plus the directories for user units.
+case "$home" in
+  /home/*) ;;
+  *) exit 0 ;;   # the login screen's user
+esac
+user_id=$(id -u "$PAM_USER") && group_id=$(id -g "$PAM_USER") || exit 0
+cd "$home" || exit 0
+# As the user: in a directory they control, root would follow their links anywhere.
+for directory in .config/alacritty .config/autostart .config/containers .config/dms .config/dux \
+  .config/environment.d .config/hypr .config/ohmyposh .config/systemd .config/user-tmpfiles.d \
+  .config/uwsm .local/share/dbus-1 .local/share/systemd .local/share/user-tmpfiles.d \
+  .cache/quickshell; do
+  if [ ! -e "$directory" ] && [ ! -L "$directory" ]; then
+    setpriv --reuid="$user_id" --regid="$group_id" --clear-groups mkdir -p "$directory"
+  fi
+  if [ -d "$directory" ] && [ ! -L "$directory" ]; then
+    restorecon -RF "$home/$directory"
+  fi
+done
+for file in .zshrc .zshenv .zprofile .zlogin .zlogout \
+  .bashrc .bash_profile .bash_login .bash_logout .profile; do
+  if [ -f "$file" ] && [ ! -L "$file" ]; then
+    restorecon -F "$home/$file"
+  fi
+done
 exit 0
